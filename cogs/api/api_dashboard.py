@@ -1544,8 +1544,12 @@ async def giveaways_create(payload: GiveawayCreate, ctx: GuildCtx = Depends(guil
         "requirements": requirements,
     }
     try:
-        msg = await channel.send(view=build_giveaway_panel(panel_data, ctx.guild))
-        await msg.add_reaction("🎉")
+        # 2026-12-01 : participation par bouton (le panneau le contient) —
+        # plus de réaction 🎉 ; aucune notification depuis le panneau.
+        msg = await channel.send(
+            view=build_giveaway_panel(panel_data, ctx.guild),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
     except discord.HTTPException as exc:
         await gw.delete_giveaway(giveaway_id)  # rollback, comme sur Discord
         raise _fail(502, f"Erreur Discord : {exc}")

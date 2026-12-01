@@ -17,6 +17,7 @@ from utils.boutique.gold_manager import is_gold
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 from utils.managers.giveaway_manager import get_giveaway
+from utils.perm_admin import is_admin
 from views.giveaway.manage_view import GiveawayManageView
 
 log = logging.getLogger(__name__)
@@ -59,15 +60,13 @@ async def giveaway_manage(interaction: discord.Interaction, giveaway_id: str) ->
         await interaction.followup.send(view=error_container("Il n'existe pas de giveaway avec cet ID sur ce serveur."), ephemeral=True)
         return
 
-    # 🔐 Vérification des permissions (Admin ou Organisateur).
-    is_admin = (
-        isinstance(interaction.user, discord.Member)
-        and interaction.user.guild_permissions.administrator
-    )
-    is_host = interaction.user.id == data["host_id"]
-    if not (is_admin or is_host):
+    # 🔐 Vérification des permissions : administrateur requis (2026-12-01,
+    # audit giveaway n°5). Avant, l'organisateur gardait tous les droits sur
+    # ses giveaways — reroll illimité compris — même après avoir perdu son
+    # rôle d'administrateur. Un organisateur toujours admin passe ce contrôle.
+    if not is_admin(interaction):
         await interaction.followup.send(
-            view=error_container("Seul l'**organisateur** ou un **administrateur** peut gérer ce giveaway."),
+            view=error_container("Seul un **administrateur** peut gérer un giveaway."),
             ephemeral=True,
         )
         return

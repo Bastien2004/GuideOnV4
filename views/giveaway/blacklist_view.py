@@ -27,6 +27,7 @@ from utils.managers.giveaway_manager import (
     get_blacklist,
     purge_expired_blacklist,
     remove_from_blacklist,
+    remove_user_from_active_giveaways,
 )
 from views._components.text_modal import TextModal
 from views._components.user_select import UserSelect
@@ -59,6 +60,35 @@ def _parse_duration_days(s: str) -> Optional[int]:
     if n <= 0 or n > MAX_DURATION_DAYS:
         return None
     return n
+
+
+async def _log_blacklist(guild_id: int, moderator_id: int, target_id: int, action: str, extra: Optional[str] = None) -> None:
+    """Journalise une action de blacklist dans les logs de modération (audit n°13)."""
+    try:
+        from utils.managers.mod_log_manager import log_mod_action
+        await log_mod_action(guild_id, action, moderator_id, target_id, "Blacklist giveaway", extra=extra)
+    except Exception:
+        log.exception("[Giveaway] Journalisation blacklist impossible (guild=%s)", guild_id)
+
+
+async def _after_blacklist_add(guild: discord.Guild, user_id: int, moderator_id: int,
+                               reason: Optional[str], days: Optional[int]) -> None:
+    """Retire le membre de tous les giveaways en cours du serveur, met à jour
+    leurs panneaux et journalise."""
+    try:
+        from utils.giveaway_logic import schedule_panel_refresh
+        affected = await remove_user_from_active_giveaways(guild.id, user_id)
+        for gid in affected:
+            schedule_panel_refresh(guild, gid, delay=2.0)
+    except Exception:
+        log.exception("[Giveaway] Retrait des participations du membre blacklisté impossible (guild=%s)", guild.id)
+        affected = []
+    detail = f"Durée : {f'{days} jour(s)' if days else 'définitive'}"
+    if reason:
+        detail += f"\nRaison : {reason[:300]}"
+    if affected:
+        detail += f"\nRetiré de {len(affected)} giveaway(s) en cours"
+    await _log_blacklist(guild.id, moderator_id, user_id, "Ajout à la blacklist giveaway", detail)
 
 
 class BlacklistView(LayoutView):
@@ -234,6 +264,9 @@ class BlacklistView(LayoutView):
                         ephemeral=True,
                     )
                     return
+                # Blacklister exclut aussi des giveaways EN COURS (avant :
+                # seulement des participations futures — audit n°1).
+                await _after_blacklist_add(sel.guild, uid, sel.user.id, reason, days)
                 # Retour direct à la vue principale (l'entrée s'y verra)
                 entries = await get_blacklist(self.guild.id, include_expired=False)
                 new_view = BlacklistView(
@@ -287,6 +320,8 @@ class BlacklistView(LayoutView):
                 return
             uid = user_ids[0]
             removed = await remove_from_blacklist(sel.guild.id, uid)
+            if removed:
+                await _log_blacklist(sel.guild.id, sel.user.id, uid, "Retrait de la blacklist giveaway")
             if not removed:
                 # Pas dans la blacklist → message d'info dans la vue + retour
                 empty = LayoutView(timeout=120)

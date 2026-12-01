@@ -11,7 +11,10 @@ ctx : dict mutable partagé entre la vue et ses callbacks. Clés :
     duration_seconds: int | None
     winners_count: int | None
     channel_id: int | None
-    requirements: dict  # role_id, min_invites, min_server_age_days, forbidden_role_id
+    requirements: dict  # role_id, min_invites, min_server_age_days, forbidden_role_id,
+                        # min_account_age_days (2026-12-01)
+    bonus_entries: list # [{"role_id": int, "extra": int}] (2026-12-01)
+    launching: bool     # anti double-clic sur "Lancer" (2026-12-01)
 """
 from __future__ import annotations
 
@@ -24,7 +27,15 @@ from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, LayoutView, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
-from utils.managers.giveaway_manager import create_giveaway
+from utils.giveaway_logic import safe_mentions
+from utils.managers.giveaway_manager import (
+    MAX_BONUS_EXTRA,
+    MAX_BONUS_ROLES,
+    create_giveaway,
+    delete_giveaway,
+    get_giveaway,
+    set_message_id,
+)
 from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
 from views._components.text_modal import TextModal
@@ -39,6 +50,7 @@ MAX_WINNERS = 100
 MAX_PRIZE_LENGTH = 500
 MAX_MIN_INVITES = 10_000
 MAX_SERVER_AGE_DAYS = 3650   # 10 ans
+MAX_ACCOUNT_AGE_DAYS = 3650  # 10 ans
 
 
 # ======================================================
@@ -175,51 +187,58 @@ async def create_giveaway_setup_view(
         accessory=btn_ch,
     ))
 
+    # ─── 📋 Prérequis + 🍀 bonus (compactés en boutons : la limite Discord
+    # est de 40 composants par message, une Section par prérequis la
+    # dépassait avec les nouvelles options du 2026-12-01) ──────────────
     container.add_item(Separator())
-    container.add_item(TextDisplay("### 📋 Prérequis *(optionnel)*"))
-
-    # ─── 🎭 Rôle requis ──────────────────────────────
-    role_display = _fmt_role(guild, req.get("role_id"))
-    btn_role = Button(emoji="✏️", style=ButtonStyle.secondary, disabled=locked)
-    btn_role.callback = _cb_role(guild, ctx, author_id, "role_id", "rôle requis")
-    container.add_item(Section(
-        TextDisplay(f"🎭 **Rôle requis :** {role_display}"),
-        accessory=btn_role,
-    ))
-
-    # ─── 🚫 Rôle interdit ────────────────────────────
-    forbidden_display = _fmt_role(guild, req.get("forbidden_role_id"))
-    btn_forbid = Button(emoji="✏️", style=ButtonStyle.secondary, disabled=locked)
-    btn_forbid.callback = _cb_role(guild, ctx, author_id, "forbidden_role_id", "rôle interdit")
-    container.add_item(Section(
-        TextDisplay(f"🚫 **Rôle interdit :** {forbidden_display}"),
-        accessory=btn_forbid,
-    ))
-
-    # ─── 📨 Min invitations ──────────────────────────
     inv_display = str(req["min_invites"]) if req.get("min_invites") else "`Aucun`"
-    btn_inv = Button(emoji="✏️", style=ButtonStyle.secondary, disabled=locked)
+    age_display = f"{req['min_server_age_days']} jour(s)" if req.get("min_server_age_days") else "`Aucune`"
+    acc_display = f"{req['min_account_age_days']} jour(s)" if req.get("min_account_age_days") else "`Aucun`"
+    container.add_item(TextDisplay(
+        "### 📋 Prérequis *(optionnel)*\n"
+        f"🎭 **Rôle requis :** {_fmt_role(guild, req.get('role_id'))}\n"
+        f"🚫 **Rôle interdit :** {_fmt_role(guild, req.get('forbidden_role_id'))}\n"
+        f"📨 **Invitations min :** {inv_display}\n"
+        f"📅 **Ancienneté serveur :** {age_display}\n"
+        f"🪪 **Âge du compte Discord :** {acc_display}"
+    ))
+
+    btn_role = Button(label="Rôle requis", emoji="🎭", style=ButtonStyle.secondary, disabled=locked)
+    btn_role.callback = _cb_role(guild, ctx, author_id, "role_id", "rôle requis")
+    btn_forbid = Button(label="Rôle interdit", emoji="🚫", style=ButtonStyle.secondary, disabled=locked)
+    btn_forbid.callback = _cb_role(guild, ctx, author_id, "forbidden_role_id", "rôle interdit")
+    btn_inv = Button(label="Invitations", emoji="📨", style=ButtonStyle.secondary, disabled=locked)
     btn_inv.callback = _cb_number(
         guild, ctx, author_id, "min_invites",
         "Min invitations", "Nombre minimum d'invitations",
-        max_value=MAX_MIN_INVITES,
+        max_value=MAX_MIN_INVITES, validate=_validate_invites_enabled,
     )
-    container.add_item(Section(
-        TextDisplay(f"📨 **Invitations min :** {inv_display}"),
-        accessory=btn_inv,
-    ))
-
-    # ─── 📅 Ancienneté serveur ───────────────────────
-    age_display = f"{req['min_server_age_days']} jour(s)" if req.get("min_server_age_days") else "`Aucune`"
-    btn_age = Button(emoji="✏️", style=ButtonStyle.secondary, disabled=locked)
+    btn_age = Button(label="Ancienneté", emoji="📅", style=ButtonStyle.secondary, disabled=locked)
     btn_age.callback = _cb_number(
         guild, ctx, author_id, "min_server_age_days",
         "Ancienneté serveur", "Ancienneté minimum sur le serveur (en jours)",
         max_value=MAX_SERVER_AGE_DAYS,
     )
+    btn_acc = Button(label="Âge du compte", emoji="🪪", style=ButtonStyle.secondary, disabled=locked)
+    btn_acc.callback = _cb_number(
+        guild, ctx, author_id, "min_account_age_days",
+        "Âge du compte Discord", "Âge minimum du compte Discord (en jours)",
+        max_value=MAX_ACCOUNT_AGE_DAYS,
+    )
+    container.add_item(ActionRow(btn_role, btn_forbid, btn_inv, btn_age, btn_acc))
+
+    bonus = ctx.get("bonus_entries") or []
+    bonus_lines = "\n".join(
+        f"• {_fmt_role(guild, b['role_id'])} : **+{b['extra']}**" for b in bonus
+    ) or "`Aucune`"
+    btn_bonus = Button(emoji="✏️", style=ButtonStyle.secondary, disabled=locked)
+    btn_bonus.callback = _cb_bonus(guild, ctx, author_id)
     container.add_item(Section(
-        TextDisplay(f"📅 **Ancienneté serveur :** {age_display}"),
-        accessory=btn_age,
+        TextDisplay(
+            "### 🍀 Participations bonus *(optionnel)*\n"
+            "-# Un rôle donne des chances supplémentaires au tirage.\n" + bonus_lines
+        ),
+        accessory=btn_bonus,
     ))
 
     container.add_item(Separator())
@@ -229,7 +248,7 @@ async def create_giveaway_setup_view(
         label="Lancer le giveaway",
         style=ButtonStyle.success,
         emoji="🚀",
-        disabled=(locked or not is_complete),
+        disabled=(locked or not is_complete or ctx.get("launching", False)),
     )
     btn_launch.callback = _cb_launch(guild, ctx, author_id)
     container.add_item(ActionRow(btn_launch))
@@ -479,12 +498,19 @@ def _cb_role(guild, ctx, author_id, key: str, label: str):
 
 
 def _cb_number(guild, ctx, author_id, key: str, title: str, label: str,
-               max_value: int):
-    """Callback générique pour min_invites et min_server_age_days."""
+               max_value: int, validate=None):
+    """Callback générique pour min_invites, min_server_age_days et
+    min_account_age_days. `validate(guild)` peut renvoyer un message
+    d'erreur qui empêche de définir la condition."""
     check = _guard(author_id)
     async def cb(interaction: Interaction):
         if not await check(interaction):
             return
+        if validate is not None:
+            problem = await validate(guild)
+            if problem is not None:
+                await interaction.response.send_message(view=error_container(problem), ephemeral=True)
+                return
         async def on_submit(inter: Interaction, value: str):
             value = value.strip()
             # Vide → on retire la condition
@@ -528,6 +554,119 @@ def _cb_number(guild, ctx, author_id, key: str, title: str, label: str,
     return cb
 
 
+async def _validate_invites_enabled(guild: discord.Guild) -> Optional[str]:
+    """La condition "invitations minimum" n'a de sens que si le suivi des
+    invitations est actif : sinon les compteurs sont figés et plus personne
+    ne pourrait participer (audit n°8)."""
+    try:
+        from utils.managers.invite_manager import load_invite_config
+        cfg = await load_invite_config(guild.id)
+    except Exception:
+        log.exception("[Giveaway] Lecture de la config d'invitations impossible (guild=%s)", guild.id)
+        return "Impossible de vérifier le système d'invitations pour le moment."
+    if not cfg.get("enabled"):
+        return (
+            "Le **suivi des invitations** est désactivé sur ce serveur : cette condition "
+            "bloquerait tout le monde.\n-# Active-le avec `/invite config` pour l'utiliser."
+        )
+    return None
+
+
+def _cb_bonus(guild, ctx, author_id):
+    """Éditeur des participations bonus par rôle."""
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await interaction.response.edit_message(view=_bonus_editor(guild, ctx, author_id))
+    return cb
+
+
+def _bonus_editor(guild: discord.Guild, ctx: dict, author_id: int) -> LayoutView:
+    check = _guard(author_id)
+    bonus: list = ctx.setdefault("bonus_entries", [])
+
+    view = LayoutView(timeout=300)
+    c = Container()
+    c.add_item(TextDisplay("# 🍀 Participations bonus"))
+    c.add_item(TextDisplay(
+        f"-# Choisis un rôle puis le nombre de participations **en plus** (1 à {MAX_BONUS_EXTRA}). "
+        f"Un membre cumule les bonus de tous ses rôles. Maximum {MAX_BONUS_ROLES} rôles."
+    ))
+    c.add_item(Separator())
+    lines = "\n".join(f"• {_fmt_role(guild, b['role_id'])} : **+{b['extra']}**" for b in bonus) or "-# Aucune pour l'instant."
+    c.add_item(TextDisplay(lines))
+    c.add_item(Separator())
+
+    async def on_select(sel: Interaction, role_ids: list[int]):
+        if not await check(sel):
+            return
+        if not role_ids:
+            return
+        role = sel.guild.get_role(role_ids[0])
+        if role is None or role.is_default():
+            await sel.response.send_message(view=error_container("Choisis un autre rôle que **@everyone**."), ephemeral=True)
+            return
+        existing = next((b for b in bonus if b["role_id"] == role.id), None)
+        if existing is None and len(bonus) >= MAX_BONUS_ROLES:
+            await sel.response.send_message(
+                view=error_container(f"Maximum **{MAX_BONUS_ROLES}** rôles bonus."), ephemeral=True,
+            )
+            return
+
+        async def on_submit(inter: Interaction, value: str):
+            try:
+                n = int(value.strip())
+            except ValueError:
+                await inter.response.send_message(view=error_container("Entre un **nombre entier**."), ephemeral=True)
+                return
+            if not 1 <= n <= MAX_BONUS_EXTRA:
+                await inter.response.send_message(
+                    view=error_container(f"Entre **1** et **{MAX_BONUS_EXTRA}**."), ephemeral=True,
+                )
+                return
+            if existing is not None:
+                existing["extra"] = n
+            else:
+                bonus.append({"role_id": role.id, "extra": n})
+            await inter.response.edit_message(view=_bonus_editor(guild, ctx, author_id))
+
+        await sel.response.send_modal(TextModal(
+            title="🍀 Participations bonus",
+            label=f"Participations en plus pour {role.name}"[:45],
+            placeholder="1",
+            default=str(existing["extra"]) if existing else "1",
+            min_length=1, max_length=2,
+            style=discord.TextStyle.short,
+            on_submit=on_submit,
+        ))
+
+    c.add_item(ActionRow(RoleSelect(
+        placeholder="Ajouter / modifier un rôle bonus",
+        on_select=on_select, min_values=1, max_values=1,
+    )))
+
+    async def on_clear(inter: Interaction):
+        if not await check(inter):
+            return
+        bonus.clear()
+        await inter.response.edit_message(view=_bonus_editor(guild, ctx, author_id))
+
+    async def on_back(inter: Interaction):
+        if not await check(inter):
+            return
+        await inter.response.edit_message(view=await create_giveaway_setup_view(guild, ctx, author_id))
+
+    btn_clear = Button(label="Tout retirer", style=ButtonStyle.danger, emoji="🗑️", disabled=not bonus)
+    btn_clear.callback = on_clear
+    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="↩️")
+    btn_back.callback = on_back
+    c.add_item(ActionRow(btn_clear, btn_back))
+    view.add_item(c)
+    return view
+
+
 def _cb_launch(guild, ctx, author_id):
     check = _guard(author_id)
     async def cb(interaction: Interaction):
@@ -540,8 +679,20 @@ def _cb_launch(guild, ctx, author_id):
                 ephemeral=True,
             )
             return
-        await interaction.response.defer(ephemeral=True)
-        await _finalize_giveaway(interaction, guild, ctx, author_id)
+        # Anti double-clic : posé AVANT le premier await, donc un second clic
+        # arrivant pendant la création est refusé (audit n°11).
+        if ctx.get("launching") or ctx.get("launched"):
+            await interaction.response.send_message(
+                view=error_container("Ce giveaway est **déjà en cours de lancement**."),
+                ephemeral=True,
+            )
+            return
+        ctx["launching"] = True
+        try:
+            await interaction.response.defer(ephemeral=True)
+            await _finalize_giveaway(interaction, guild, ctx, author_id)
+        finally:
+            ctx["launching"] = False
     return cb
 
 
@@ -571,6 +722,11 @@ async def _finalize_giveaway(
     requirements = {
         k: v for k, v in (ctx.get("requirements") or {}).items() if v
     }
+    if requirements.get("min_invites"):
+        problem = await _validate_invites_enabled(guild)
+        if problem is not None:
+            await interaction.followup.send(view=error_container(problem), ephemeral=True)
+            return
 
     # 1) Créer l'entrée DB (message_id=None pour l'instant)
     try:
@@ -582,6 +738,7 @@ async def _finalize_giveaway(
             winners_count=ctx["winners_count"],
             duration_seconds=ctx["duration_seconds"],
             requirements=requirements,
+            bonus_entries=ctx.get("bonus_entries") or [],
         )
     except Exception:
         log.exception("Échec création giveaway DB")
@@ -591,26 +748,20 @@ async def _finalize_giveaway(
         )
         return
 
-    # 2) Construire les données d'affichage et envoyer le panel
-    from datetime import datetime, timedelta, timezone as tz
-    panel_data = {
-        "id": gid,
-        "prize": ctx["prize"],
-        "winners_count": ctx["winners_count"],
-        "end_time": datetime.now(tz.utc) + timedelta(seconds=ctx["duration_seconds"]),
-        "ended": False,
-        "host_id": author_id,
-        "winners": [],
-        "participants_count": 0,
-        "requirements": requirements,
-    }
+    # 2) Envoyer le panel à partir des données ENREGISTRÉES (même heure de
+    # fin qu'en base, mode bouton, participations bonus).
+    panel_data = await get_giveaway(gid)
+    panel_data["participants_count"] = 0
 
     try:
-        msg = await channel.send(view=build_giveaway_panel(panel_data, guild))
-        await msg.add_reaction("🎉")
+        # Aucune notification depuis le panneau, même si le prix contient
+        # @everyone ou une mention de rôle (audit n°9).
+        msg = await channel.send(
+            view=build_giveaway_panel(panel_data, guild),
+            allowed_mentions=safe_mentions([]),
+        )
     except discord.Forbidden:
         # Rollback : supprime le giveaway créé en DB
-        from utils.managers.giveaway_manager import delete_giveaway
         await delete_giveaway(gid)
         await interaction.followup.send(
             view=error_container(f"Permission refusée d'écrire dans {channel.mention}."),
@@ -618,7 +769,6 @@ async def _finalize_giveaway(
         )
         return
     except discord.HTTPException as e:
-        from utils.managers.giveaway_manager import delete_giveaway
         await delete_giveaway(gid)
         await interaction.followup.send(
             view=error_container(f"Erreur Discord : `{e}`"),
@@ -627,8 +777,8 @@ async def _finalize_giveaway(
         return
 
     # 3) Enregistrer message_id
-    from utils.managers.giveaway_manager import set_message_id
     await set_message_id(gid, msg.id)
+    ctx["launched"] = True
 
     # 4) Verrouiller le wizard et notifier
     locked_view = await create_giveaway_setup_view(guild, ctx, author_id, locked=True)
@@ -666,6 +816,8 @@ class GiveawayCreateView:
                 "min_invites": None,
                 "min_server_age_days": None,
                 "forbidden_role_id": None,
+                "min_account_age_days": None,
             },
+            "bonus_entries": [],
         }
         return await create_giveaway_setup_view(guild, ctx, author_id)
