@@ -1,14 +1,30 @@
 """
 utils/managers/invite_manager.py — Système d'invite tracking.
+
+Règles de comptage (révisées le 2026-12-01 suite à l'audit du système) :
+
+- Total = regular + bonus - left. `fake` (compte de moins de 7 jours à
+  l'arrivée) est purement informatif : il n'ajoute ni ne retire rien.
+- Un membre ne rapporte qu'UN point à la fois (InviteLink.credited_inviter_id).
+  Partir puis revenir, même via un autre lien, ne recrédite personne tant que
+  le crédit précédent est en vigueur. Le crédit n'est annulé que par la
+  pénalité "left" (départ moins de 24 h après le crédit) ou par une
+  réinitialisation complète du classement du serveur.
+- La fenêtre de pénalité se calcule depuis `credited_at` (et non plus
+  `updated_at`, qui n'est pas rafraîchi quand un retour ne change aucune
+  valeur).
+- Verrou PAR SERVEUR (et non plus un verrou global partagé par tous les
+  serveurs) : la clé primaire est déjà par serveur.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 
 from utils.db.models.invite import (
     DEFAULT_ANNOUNCE_MESSAGE,
@@ -35,8 +51,42 @@ DEFAULT_CONFIG: dict = {
     "announce_message": DEFAULT_ANNOUNCE_MESSAGE,
 }
 
+# Raisons renvoyées par record_join() quand une arrivée ne crédite personne.
+SKIP_NO_INVITER = "no_inviter"          # vanity / externe / ambigu
+SKIP_FAKE = "fake"                      # compte récent : informatif uniquement
+SKIP_ALREADY_CREDITED = "already_credited"  # membre déjà compté (retour)
+SKIP_NOT_ALLOWED = "not_allowed"        # crédit refusé par l'appelant (membre déjà reparti)
+
 _config_cache: dict[int, tuple[dict, float]] = {}
-_lock = asyncio.Lock()
+_guild_locks: dict[int, asyncio.Lock] = {}
+
+
+def _lock_for(guild_id: int) -> asyncio.Lock:
+    """Verrou propre à un serveur (sérialise les écritures d'UN serveur)."""
+    lock = _guild_locks.get(guild_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _guild_locks[guild_id] = lock
+    return lock
+
+
+def forget_guild(guild_id: int) -> None:
+    """Libère la mémoire associée à un serveur (cache config + verrou)."""
+    _config_cache.pop(guild_id, None)
+    lock = _guild_locks.get(guild_id)
+    if lock is not None and not lock.locked():
+        _guild_locks.pop(guild_id, None)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(dt: Optional[datetime]) -> Optional[datetime]:
+    """Aligne une datetime naïve sur UTC (SQLite / driver non tz-aware)."""
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 def _default_config() -> dict:
@@ -45,6 +95,10 @@ def _default_config() -> dict:
 
 def _empty_stats() -> dict:
     return {"regular": 0, "fake": 0, "bonus": 0, "left": 0, "total": 0}
+
+
+# Expression SQL du total (identique à InviteStat.total).
+_TOTAL_EXPR = InviteStat.regular + InviteStat.bonus - InviteStat.left
 
 
 # ======================================================
@@ -71,7 +125,7 @@ async def save_invite_config(guild_id: int, partial: dict) -> dict:
     allowed = set(DEFAULT_CONFIG.keys())
     clean = {k: v for k, v in partial.items() if k in allowed}
 
-    async with _lock:
+    async with _lock_for(guild_id):
         async with get_session() as session:
             row = await session.get(InviteConfig, guild_id)
             if row is None:
@@ -96,7 +150,7 @@ async def reset_invite_config(guild_id: int) -> dict:
 
 async def delete_invite_config(guild_id: int) -> bool:
     """Supprime la config d'un serveur."""
-    async with _lock:
+    async with _lock_for(guild_id):
         async with get_session() as session:
             res = await session.execute(
                 delete(InviteConfig).where(InviteConfig.guild_id == guild_id)
@@ -138,7 +192,7 @@ async def _get_or_create_stat(session, guild_id: int, user_id: int) -> InviteSta
     """Récupère la ligne stat."""
     row = await session.get(InviteStat, (guild_id, user_id))
     if row is None:
-        row = InviteStat(guild_id=guild_id, user_id=user_id)
+        row = InviteStat(guild_id=guild_id, user_id=user_id, regular=0, fake=0, bonus=0, left=0)
         session.add(row)
         await session.flush()
     return row
@@ -151,7 +205,7 @@ async def add_invite(guild_id: int, user_id: int, invite_type: str = "regular", 
     if amount <= 0:
         return await get_user_stats(guild_id, user_id)
 
-    async with _lock:
+    async with _lock_for(guild_id):
         async with get_session() as session:
             row = await _get_or_create_stat(session, guild_id, user_id)
             current = getattr(row, invite_type)
@@ -168,7 +222,7 @@ async def remove_invite(guild_id: int, user_id: int, invite_type: str = "regular
     if amount <= 0:
         return await get_user_stats(guild_id, user_id)
 
-    async with _lock:
+    async with _lock_for(guild_id):
         async with get_session() as session:
             row = await _get_or_create_stat(session, guild_id, user_id)
             current = getattr(row, invite_type)
@@ -179,8 +233,9 @@ async def remove_invite(guild_id: int, user_id: int, invite_type: str = "regular
 
 
 async def reset_user_stats(guild_id: int, user_id: int) -> dict:
-    """Réinitialise tout les compteurs d'invitation des membres du serveur."""
-    async with _lock:
+    """Réinitialise les compteurs d'invitation d'UN membre (pas du serveur
+    entier : voir reset_guild_stats pour ça)."""
+    async with _lock_for(guild_id):
         async with get_session() as session:
             row = await session.get(InviteStat, (guild_id, user_id))
             if row is not None:
@@ -189,38 +244,101 @@ async def reset_user_stats(guild_id: int, user_id: int) -> dict:
     return _empty_stats()
 
 
-async def get_leaderboard(guild_id: int, limit: int = 10, offset: int = 0) -> list[tuple[int, dict]]:
-    """Renvoie la classement des membres du serveur, trié par nombre d'invitation total."""
-    async with get_session() as session:
-        rows = (
-            await session.execute(
-                select(InviteStat).where(InviteStat.guild_id == guild_id)
+async def reset_guild_stats(guild_id: int) -> dict:
+    """Réinitialise TOUT le classement d'invitations d'un serveur.
+
+    - supprime tous les compteurs (regular / fake / bonus / left) ;
+    - annule tous les crédits "vivants" des liens (credited_inviter_id /
+      credited_at) : le classement repart réellement de zéro, chaque membre
+      pourra de nouveau rapporter un point à son prochain inviteur. On garde
+      en revanche l'historique "qui a invité qui" (inviter_id, invite_code),
+      affiché par /invite user.
+
+    Renvoie {"stats_deleted": int, "links_reset": int}.
+    """
+    async with _lock_for(guild_id):
+        async with get_session() as session:
+            res_stats = await session.execute(
+                delete(InviteStat).where(InviteStat.guild_id == guild_id)
             )
-        ).scalars().all()
-
-    ranked = sorted(rows, key=lambda r: r.total, reverse=True)
-    sliced = ranked[offset : offset + limit] if limit else ranked[offset:]
-    return [(r.user_id, r.to_dict()) for r in sliced]
-
-
-async def count_ranked(guild_id: int) -> int:
-    """Renvoie le nombre de membre ayant fait une invitation (gestion pagination)."""
-    async with get_session() as session:
-        rows = (
-            await session.execute(
-                select(InviteStat.user_id).where(InviteStat.guild_id == guild_id)
+            res_links = await session.execute(
+                update(InviteLink)
+                .where(
+                    InviteLink.guild_id == guild_id,
+                    InviteLink.credited_inviter_id.isnot(None),
+                )
+                .values(credited_inviter_id=None, credited_at=None)
             )
-        ).all()
-    return len(rows)
+    result = {
+        "stats_deleted": res_stats.rowcount or 0,
+        "links_reset": res_links.rowcount or 0,
+    }
+    log.info("[Invite] Reset complet du classement guild=%s %s", guild_id, result)
+    return result
+
+
+async def get_leaderboard(
+    guild_id: int, limit: int = 10, offset: int = 0, *, only_positive: bool = True,
+) -> list[tuple[int, dict]]:
+    """Classement des membres du serveur, trié par total décroissant.
+
+    Tri, filtrage et pagination faits en SQL (avant : toute la table du
+    serveur était chargée puis triée en Python). Par défaut, seuls les
+    membres au total strictement positif sont classés.
+    """
+    stmt = select(InviteStat).where(InviteStat.guild_id == guild_id)
+    if only_positive:
+        stmt = stmt.where(_TOTAL_EXPR > 0)
+    stmt = stmt.order_by(_TOTAL_EXPR.desc(), InviteStat.regular.desc(), InviteStat.user_id.asc())
+    if offset:
+        stmt = stmt.offset(offset)
+    if limit:
+        stmt = stmt.limit(limit)
+
+    async with get_session() as session:
+        rows = (await session.execute(stmt)).scalars().all()
+    return [(r.user_id, r.to_dict()) for r in rows]
+
+
+async def count_ranked(guild_id: int, *, only_positive: bool = True) -> int:
+    """Nombre de membres classés (gestion pagination), via COUNT en SQL."""
+    stmt = select(func.count()).select_from(InviteStat).where(InviteStat.guild_id == guild_id)
+    if only_positive:
+        stmt = stmt.where(_TOTAL_EXPR > 0)
+    async with get_session() as session:
+        return (await session.execute(stmt)).scalar_one()
 
 
 # ======================================================
 # ====================== LINKS =========================
 # ======================================================
 
-async def record_join(guild_id: int, member_id: int, inviter_id: Optional[int], invite_code: Optional[str], is_fake: bool) -> dict:
-    """Gere l'arrivée d'un membre."""
-    async with _lock:
+async def record_join(
+    guild_id: int,
+    member_id: int,
+    inviter_id: Optional[int],
+    invite_code: Optional[str],
+    is_fake: bool,
+    *,
+    allow_credit: bool = True,
+) -> dict:
+    """Gère l'arrivée d'un membre.
+
+    Renvoie {"credited": bool, "skip_reason": str | None, "stats": dict}
+    où `stats` sont les compteurs de l'inviteur après l'arrivée (compteurs
+    vides si aucun inviteur).
+
+    Le lien "qui a invité qui" est toujours mis à jour (affichage). Le point
+    n'est crédité que si :
+    - un inviteur est identifié ;
+    - le compte n'est pas récent (sinon : `fake` +1, informatif) ;
+    - le membre n'a pas déjà un crédit en vigueur (retour sur le serveur :
+      faille n°1 de l'audit, farming par départs/retours) ;
+    - l'appelant l'autorise (`allow_credit=False` quand le membre est déjà
+      reparti pendant le traitement de son arrivée : faille n°2).
+    """
+    now = _utcnow()
+    async with _lock_for(guild_id):
         async with get_session() as session:
             link = await session.get(InviteLink, (guild_id, member_id))
             if link is None:
@@ -230,31 +348,69 @@ async def record_join(guild_id: int, member_id: int, inviter_id: Optional[int], 
             link.invite_code = invite_code
             link.is_fake = is_fake
             link.counted_left = False
+            # Toujours poser la date explicitement : sans changement de
+            # valeur, SQLAlchemy n'émet aucun UPDATE et onupdate ne joue pas.
+            link.updated_at = now
 
-            result = _empty_stats()
+            credited = False
+            skip_reason: Optional[str] = None
+            stats = _empty_stats()
+
+            if inviter_id is None:
+                skip_reason = SKIP_NO_INVITER
+            elif not allow_credit:
+                skip_reason = SKIP_NOT_ALLOWED
+            elif link.credited_inviter_id is not None:
+                skip_reason = SKIP_ALREADY_CREDITED
+            elif is_fake:
+                skip_reason = SKIP_FAKE
+            else:
+                credited = True
+
             if inviter_id is not None:
                 stat = await _get_or_create_stat(session, guild_id, inviter_id)
-                if is_fake:
-                    stat.fake += 1
-                else:
+                if credited:
                     stat.regular += 1
+                    link.credited_inviter_id = inviter_id
+                    link.credited_at = now
+                elif skip_reason == SKIP_FAKE:
+                    stat.fake += 1
                 await session.flush()
-                result = stat.to_dict()
+                stats = stat.to_dict()
             else:
                 await session.flush()
-    return result
+
+    return {"credited": credited, "skip_reason": skip_reason, "stats": stats}
 
 
-async def mark_left(guild_id: int, member_id: int) -> Optional[tuple[int, dict]]:
-    """Gère le départ d'un membre."""
-    async with _lock:
+async def mark_left(
+    guild_id: int, member_id: int, *, penalty_window: timedelta,
+) -> Optional[tuple[int, dict]]:
+    """Gère le départ d'un membre.
+
+    Pénalise ("left" +1) l'inviteur qui détient le crédit en vigueur de ce
+    membre, uniquement si le départ survient moins de `penalty_window` après
+    la date du crédit. Le crédit est alors annulé : le membre pourra de
+    nouveau rapporter un point s'il revient. Au-delà de la fenêtre, le
+    crédit reste acquis (règle V3) et un retour ne recréditera personne.
+
+    Renvoie (inviter_id, stats) si une pénalité a été appliquée, sinon None.
+    """
+    async with _lock_for(guild_id):
         async with get_session() as session:
             link = await session.get(InviteLink, (guild_id, member_id))
-            if link is None or link.inviter_id is None or link.counted_left:
+            if link is None or link.counted_left:
+                return None
+            inviter_id = link.credited_inviter_id
+            credited_at = _aware(link.credited_at)
+            if inviter_id is None or credited_at is None:
+                return None
+            if _utcnow() - credited_at >= penalty_window:
                 return None
 
-            inviter_id = link.inviter_id
             link.counted_left = True
+            link.credited_inviter_id = None
+            link.credited_at = None
 
             stat = await _get_or_create_stat(session, guild_id, inviter_id)
             stat.left += 1

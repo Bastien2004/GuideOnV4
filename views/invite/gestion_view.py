@@ -13,7 +13,16 @@ from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisp
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
-from utils.managers.invite_manager import VALID_TYPES, add_invite, get_user_stats, remove_invite, reset_user_stats
+from utils.invite_rewards import sync_reward_role
+from utils.managers.invite_manager import (
+    VALID_TYPES,
+    add_invite,
+    get_user_stats,
+    load_invite_config,
+    remove_invite,
+    reset_user_stats,
+)
+from utils.managers.mod_log_manager import log_mod_action
 
 from views._components.base_view import BaseLayoutView
 from views._components.confirm_view import ConfirmView
@@ -66,7 +75,7 @@ async def create_gestion_view(guild_id: int, target_id: int, bot, author_id: Opt
     container.add_item(TextDisplay(
         f"### 📊 Statistiques {target_display} :\n"
         f"-# ⇝ Régulières : **{stats['regular']}**\n"
-        f"-# ⇝ Fausses : **{stats['fake']}**\n"
+        f"-# ⇝ Fausses : **{stats['fake']}** *(non comptées)*\n"
         f"-# ⇝ Bonus : **{stats['bonus']}**\n"
         f"-# ⇝ Parties : **{stats['left']}**\n\n"
 
@@ -80,6 +89,7 @@ async def create_gestion_view(guild_id: int, target_id: int, bot, author_id: Opt
             label=TYPE_LABELS[t][0],
             value=t,
             emoji=TYPE_LABELS[t][1],
+            description="Informatif : ne change pas le score total" if t == "fake" else None,
             default=(t == selected_type),
         )
         for t in VALID_TYPES
@@ -109,6 +119,33 @@ async def create_gestion_view(guild_id: int, target_id: int, bot, author_id: Opt
 
     view.add_item(container)
     return view
+
+
+# ============================================================
+# 🧾 Après un ajustement manuel (2026-12-01, audit invitations n°6 et n°10)
+# ============================================================
+
+async def _after_adjustment(
+    interaction: Interaction, guild_id: int, target_id: int, bot,
+    action_label: str, before: dict, after: dict,
+) -> None:
+    """Aligne le rôle-récompense sur le nouveau total et journalise
+    l'ajustement dans le salon de logs de modération (si configuré)."""
+    guild = bot.get_guild(guild_id)
+    if guild is not None and before.get("total") != after.get("total"):
+        try:
+            cfg = await load_invite_config(guild_id)
+            await sync_reward_role(guild, target_id, after.get("total", 0), cfg)
+        except Exception:
+            log.exception("[Invite] Synchro rôle-récompense après ajustement échouée (guild=%s)", guild_id)
+    try:
+        await log_mod_action(
+            guild_id, action_label, interaction.user.id, target_id,
+            "Ajustement manuel (/invite gestion)",
+            extra=f"Total : {before.get('total', 0)} → {after.get('total', 0)}",
+        )
+    except Exception:
+        log.exception("[Invite] Journalisation de l'ajustement échouée (guild=%s)", guild_id)
 
 
 # ============================================================
@@ -202,11 +239,18 @@ def _cb_modify(guild_id, target_id, bot, author_id, invite_type: str, *, add: bo
                 )
                 return
 
+            before = await get_user_stats(guild_id, target_id)
             if add:
-                await add_invite(guild_id, target_id, invite_type, n)
+                after = await add_invite(guild_id, target_id, invite_type, n)
             else:
-                await remove_invite(guild_id, target_id, invite_type, n)
+                after = await remove_invite(guild_id, target_id, invite_type, n)
             await _rerender(inter, guild_id, target_id, bot, author_id, invite_type)
+            sign = "+" if add else "−"
+            await _after_adjustment(
+                inter, guild_id, target_id, bot,
+                f"Invitations : {sign}{n} {TYPE_LABELS[invite_type][0].lower()}",
+                before, after,
+            )
 
         modal = TextModal(
             title=f"{action_label} ({type_label})",
@@ -244,7 +288,12 @@ def _cb_reset(guild_id, target_id, bot, author_id):
         if not confirm.confirmed:
             return
 
-        await reset_user_stats(guild_id, target_id)
+        before = await get_user_stats(guild_id, target_id)
+        after = await reset_user_stats(guild_id, target_id)
+        await _after_adjustment(
+            interaction, guild_id, target_id, bot,
+            "Invitations : réinitialisation du membre", before, after,
+        )
         new_view = await create_gestion_view(guild_id, target_id, bot, author_id)
         if new_view is None:
             return

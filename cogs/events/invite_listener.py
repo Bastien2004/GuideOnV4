@@ -8,23 +8,35 @@ au bon inviteur.
 
 Logique métier (V4) :
 
-- on_ready : peuple le cache pour chaque guild où le bot a la permission.
-- on_invite_create / on_invite_delete : maintient le cache à jour.
+- on_ready : peuple le cache pour chaque guild où le système est activé.
+- on_invite_create / on_invite_delete : maintiennent le cache à jour, mais
+  UNIQUEMENT pour les guildes dont le cache a été entièrement initialisé
+  (sinon un cache partiel faisait attribuer une arrivée vanity au créateur
+  d'un vieux lien — audit 2026-12-01, n°5). Le cache est (re)construit à
+  l'activation du système depuis /invite config (refresh_guild) et libéré à
+  la désactivation ou au départ du bot (drop_guild).
 - on_member_join :
     1. ignore les bots
     2. si système désactivé pour la guild → skip
     3. compare invites actuelles vs cache → identifie le code utilisé
-    4. détermine "fake" si compte < 7 jours (règle V3)
-    5. record_join() : crée le lien membre→inviteur + incrémente regular/fake
+    4. détermine "fake" si compte < 7 jours (règle V3) — informatif seulement
+    5. record_join() : crée le lien membre→inviteur ; crédite +1 SEULEMENT si
+       le membre n'a pas déjà un crédit en vigueur (un membre ne rapporte
+       qu'un point à la fois, même s'il part et revient) et s'il est encore
+       sur le serveur (sinon il est reparti pendant le traitement)
     6. met à jour le cache
-    7. si inviter atteint le seuil et système activé → attribue le rôle-récompense
+    7. aligne le rôle-récompense de l'inviteur sur son nouveau total
     8. si announce_active et announce_channel_id configurés → poste le message
        permanent "qui a invité qui" dans le salon configuré (Paul, 2026-09-28 :
        indépendant du rôle-récompense, posté même si inviter_id est None)
 - on_member_remove :
-    1. ignore les bots / si système désactivé / si lien absent ou déjà compté
-    2. règle V3 : pénalité "left" uniquement si départ < 24h après l'arrivée
-    3. mark_left() : retrouve le VRAI inviteur via la table de liens et incrémente "left"
+    1. ignore les bots / si système désactivé
+    2. prend le MÊME verrou de guilde que on_member_join (sans ça, un départ
+       traité pendant que l'arrivée attendait encore Discord était ignoré et
+       l'inviteur gardait +1 à vie — audit 2026-12-01, n°2)
+    3. mark_left() : pénalité "left" pour l'inviteur qui détient le crédit
+       du membre, uniquement si départ < 24h après ce crédit (règle V3)
+    4. aligne le rôle-récompense de l'inviteur pénalisé
 
 ⚠️ Détection : deux mécanismes complémentaires.
 
@@ -62,8 +74,9 @@ from discord.ext import commands
 
 from utils.db.models.invite import DEFAULT_ANNOUNCE_MESSAGE
 from utils.invite_render import render_announce_template
+from utils.invite_rewards import sync_reward_role
 from utils.managers.invite_manager import (
-    get_link,
+    forget_guild,
     load_invite_config,
     mark_left,
     record_join,
@@ -193,6 +206,21 @@ class InviteListener(commands.Cog):
         self._invite_cache[guild.id] = cache
         return cache
 
+    async def refresh_guild(self, guild: discord.Guild) -> bool:
+        """(Re)construit entièrement le cache d'une guilde. À appeler quand
+        le système vient d'être activé. Renvoie True si le cache est prêt."""
+        async with self._lock_for(guild.id):
+            self._recent_deletes.pop(guild.id, None)
+            return (await self._refresh_cache(guild)) is not None
+
+    def drop_guild(self, guild_id: int) -> None:
+        """Libère les caches d'une guilde (système désactivé, bot retiré)."""
+        self._invite_cache.pop(guild_id, None)
+        self._recent_deletes.pop(guild_id, None)
+        lock = self._guild_locks.get(guild_id)
+        if lock is not None and not lock.locked():
+            self._guild_locks.pop(guild_id, None)
+
     @staticmethod
     def _resolve_inviter(
         inviter_id: Optional[int], inviter_is_bot: bool, joining_member_id: int
@@ -304,58 +332,6 @@ class InviteListener(commands.Cog):
             return fallback_candidates[0]
         return None  # ambigu ou aucun
 
-    async def _maybe_grant_reward(
-        self,
-        guild: discord.Guild,
-        inviter_id: int,
-        inviter_total: int,
-        cfg: dict,
-    ) -> None:
-        """Attribue le rôle-récompense si l'inviteur atteint le seuil."""
-        threshold = cfg.get("reward_threshold", 10)
-        role_id = cfg.get("reward_role_id")
-        if role_id is None or threshold <= 0 or inviter_total < threshold:
-            return
-
-        inviter_member = guild.get_member(inviter_id)
-        if inviter_member is None or inviter_member.bot:
-            return
-
-        role = guild.get_role(role_id)
-        if role is None:
-            return
-        if role in inviter_member.roles:
-            return
-        # Garde-fous (le rôle-récompense pourrait avoir été déplacé après config) :
-        # rôle géré ou @everyone → on ne tente pas.
-        if role.is_default() or role.managed:
-            return
-        # Hiérarchie : on n'attribue pas si le rôle est >= top_role du bot.
-        me = guild.me
-        if me is not None and role >= me.top_role:
-            log.info(
-                "[Invite] Rôle-récompense %s ignoré (au-dessus du bot) guild=%s",
-                role.id, guild.id,
-            )
-            return
-
-        try:
-            await inviter_member.add_roles(role, reason="Récompense d'invitations atteinte")
-            log.info(
-                "[Invite] Rôle-récompense '%s' attribué à %s (guild=%s, total=%d)",
-                role.name, inviter_member.id, guild.id, inviter_total,
-            )
-        except discord.Forbidden:
-            log.warning(
-                "[Invite] Impossible d'attribuer '%s' à %s (Forbidden, guild=%s)",
-                role.name, inviter_member.id, guild.id,
-            )
-        except discord.HTTPException:
-            log.exception(
-                "[Invite] Erreur HTTP en attribuant '%s' à %s (guild=%s)",
-                role.name, inviter_member.id, guild.id,
-            )
-
     # ------------------------------------------------------------------
     # 📨 Annonce "qui a invité qui" (Paul, 2026-09-28 ; message brut depuis
     # le 2026-10-04 — voir utils/invite_render.py)
@@ -411,10 +387,16 @@ class InviteListener(commands.Cog):
             template, member=member, inviter_id=inviter_id, guild=guild, inviter_total=inviter_total,
         )
 
+        # Seuls le nouveau membre et son inviteur peuvent être notifiés
+        # (avant : users=True laissait passer n'importe quelle mention
+        # d'utilisateur présente dans le texte — audit 2026-12-01, n°7).
+        notify: list[discord.abc.Snowflake] = [member]
+        if inviter_id is not None:
+            notify.append(discord.Object(id=inviter_id))
         try:
             await channel.send(
                 content=rendered,
-                allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False),
+                allowed_mentions=discord.AllowedMentions(users=notify, roles=False, everyone=False),
             )
         except discord.Forbidden:
             log.warning(
@@ -464,8 +446,15 @@ class InviteListener(commands.Cog):
         if not isinstance(guild, discord.Guild):
             return
         async with self._lock_for(guild.id):
-            self._invite_cache.setdefault(guild.id, {})
-            self._invite_cache[guild.id][invite.code] = self._snapshot_invite(invite)
+            cache = self._invite_cache.get(guild.id)
+            if cache is None:
+                # Cache jamais initialisé (système désactivé, ou pas encore
+                # rafraîchi) : surtout ne pas créer un cache PARTIEL, qui
+                # ferait passer tous les anciens liens pour des candidats au
+                # premier join (audit 2026-12-01, n°5).
+                return
+            cache[invite.code] = self._snapshot_invite(invite)
+            self._prune_recent_deletes(guild.id)
 
     @commands.Cog.listener()
     async def on_invite_delete(self, invite: discord.Invite) -> None:
@@ -474,7 +463,11 @@ class InviteListener(commands.Cog):
             return
         async with self._lock_for(guild.id):
             cache = self._invite_cache.get(guild.id)
-            entry = cache.pop(invite.code, None) if cache is not None else None
+            if cache is None:
+                # Même raison que on_invite_create : rien à suivre tant que
+                # le cache de la guilde n'est pas initialisé.
+                return
+            entry = cache.pop(invite.code, None)
             if entry is None:
                 # Invite jamais vue dans notre cache (bot lancé après sa
                 # création, par ex.) : on reconstruit un instantané minimal
@@ -540,36 +533,49 @@ class InviteListener(commands.Cog):
                 if used is not None:
                     recent_deleted.pop(used[0], None)
 
-        # Détermination inviter + fake
-        inviter_id = None
-        invite_code = None
-        if used is not None:
-            invite_code, inviter_id = used
+            # Détermination inviter + fake
+            inviter_id = None
+            invite_code = None
+            if used is not None:
+                invite_code, inviter_id = used
 
-        is_fake = self._is_fake_account(member) if inviter_id is not None else False
+            is_fake = self._is_fake_account(member) if inviter_id is not None else False
 
-        # Enregistrement (lien + incrément du compteur)
-        try:
-            inviter_stats = await record_join(
-                guild.id, member.id, inviter_id, invite_code, is_fake
-            )
-        except Exception:
-            log.exception(
-                "[Invite] record_join échoué (guild=%s, member=%s)", guild.id, member.id
-            )
-            return
+            # Le membre est-il toujours là ? Le cache membres de discord.py
+            # est mis à jour AVANT la diffusion de on_member_remove : s'il
+            # est reparti pendant qu'on interrogeait Discord, on enregistre
+            # le lien mais sans créditer personne (audit 2026-12-01, n°2 —
+            # arrivée suivie d'un départ immédiat, typique des bots de raid).
+            still_here = guild.get_member(member.id) is not None
 
+            # Enregistrement (lien + crédit éventuel), SOUS le verrou de la
+            # guilde : on_member_remove prend le même verrou, donc un départ
+            # est toujours traité après l'écriture du lien.
+            try:
+                join_result = await record_join(
+                    guild.id, member.id, inviter_id, invite_code, is_fake,
+                    allow_credit=still_here,
+                )
+            except Exception:
+                log.exception(
+                    "[Invite] record_join échoué (guild=%s, member=%s)", guild.id, member.id
+                )
+                return
+
+        inviter_stats = join_result["stats"]
         log.info(
-            "[Invite] Join %s (guild=%s) inviter=%s code=%s fake=%s total_inviter=%d",
-            member.id, guild.id, inviter_id, invite_code, is_fake,
+            "[Invite] Join %s (guild=%s) inviter=%s code=%s fake=%s crédité=%s%s total_inviter=%d",
+            member.id, guild.id, inviter_id, invite_code, is_fake, join_result["credited"],
+            f" ({join_result['skip_reason']})" if join_result["skip_reason"] else "",
             inviter_stats.get("total", 0),
         )
 
-        # Attribution du rôle-récompense (sur invite non-fake uniquement)
-        if inviter_id is not None and not is_fake:
-            await self._maybe_grant_reward(
-                guild, inviter_id, inviter_stats.get("total", 0), cfg
-            )
+        # Rôle-récompense : aligné sur le nouveau total de l'inviteur.
+        if inviter_id is not None and join_result["credited"]:
+            await sync_reward_role(guild, inviter_id, inviter_stats.get("total", 0), cfg)
+
+        if not still_here:
+            return  # inutile d'annoncer l'arrivée d'un membre déjà reparti
 
         # Annonce permanente "qui a invité qui" (indépendante du système de
         # récompense — postée même si inviter_id est None : le message
@@ -594,49 +600,42 @@ class InviteListener(commands.Cog):
         if not cfg.get("enabled"):
             return
 
-        link = await get_link(guild.id, member.id)
-        if link is None or link.get("inviter_id") is None or link.get("counted_left"):
-            return
-
-        # Règle V3 : pénalité uniquement si départ < 24h après l'arrivée.
-        #
-        # ⚠️ 2026-10-14 (bug corrigé) : on utilise `updated_at`, PAS
-        # `created_at`. `created_at` (TimestampMixin) n'est posé qu'une seule
-        # fois, au tout premier INSERT de la ligne InviteLink pour ce membre —
-        # il ne bouge plus jamais, même après un rejoin (la branche rejoin de
-        # record_join() ne fait que modifier des colonnes sur la ligne
-        # existante). `updated_at`, lui, est rafraîchi par SQLAlchemy
-        # (onupdate=_utcnow) à CHAQUE UPDATE de la ligne, donc à chaque
-        # rejoin. Avec `created_at`, un membre qui rejoint puis repart
-        # rapidement après un rejoin (bien après son tout premier join,
-        # parfois des mois plus tôt) voyait `elapsed` calculé depuis cette
-        # date figée — largement > 24h — et la pénalité "left" de l'inviteur
-        # était silencieusement SAUTÉE alors qu'elle aurait dû s'appliquer.
-        joined_at = link.get("updated_at") or link.get("created_at")
-        if joined_at is not None:
-            # Sur PostgreSQL avec DateTime(timezone=True), joined_at est tz-aware.
-            # Sur SQLite ou en cas de driver non-tz-aware, il peut être naïf :
-            # on l'aligne sur UTC (server_default=now() stocke en UTC).
-            if joined_at.tzinfo is None:
-                joined_at = joined_at.replace(tzinfo=timezone.utc)
-            elapsed = datetime.now(timezone.utc) - joined_at
-            if elapsed >= LEFT_PENALTY_WINDOW:
+        async with self._lock_for(guild.id):
+            try:
+                result = await mark_left(guild.id, member.id, penalty_window=LEFT_PENALTY_WINDOW)
+            except Exception:
+                log.exception(
+                    "[Invite] mark_left échoué (guild=%s, member=%s)", guild.id, member.id
+                )
                 return
 
-        try:
-            result = await mark_left(guild.id, member.id)
-        except Exception:
-            log.exception(
-                "[Invite] mark_left échoué (guild=%s, member=%s)", guild.id, member.id
-            )
+        if result is None:
             return
+        inviter_id, stats = result
+        log.info(
+            "[Invite] Leave %s (guild=%s) pénalité pour inviter=%s total=%d",
+            member.id, guild.id, inviter_id, stats.get("total", 0),
+        )
+        await sync_reward_role(guild, inviter_id, stats.get("total", 0), cfg)
 
-        if result is not None:
-            inviter_id, stats = result
-            log.info(
-                "[Invite] Leave %s (guild=%s) attribué à inviter=%s total=%d",
-                member.id, guild.id, inviter_id, stats.get("total", 0),
-            )
+    # ------------------------------------------------------------------
+    # Cycle de vie des guildes
+    # ------------------------------------------------------------------
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        """Bot (ré)invité : si le système était déjà activé, cache prêt dès
+        maintenant (évite un premier join non attribué)."""
+        cfg = await load_invite_config(guild.id)
+        if cfg.get("enabled"):
+            await self.refresh_guild(guild)
+
+    @commands.Cog.listener()
+    async def on_guild_remove(self, guild: discord.Guild) -> None:
+        """Bot retiré : libère la mémoire. Les données en base sont
+        volontairement conservées (Paul, 2026-12-01)."""
+        self.drop_guild(guild.id)
+        forget_guild(guild.id)
 
 
 # ----------------------------------------------------

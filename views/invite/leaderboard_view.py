@@ -30,7 +30,9 @@ class InviteLeaderboardView(PaginatedView):
         guild: discord.Guild,
         owner_id: int,
         per_page: int = 10,
+        disabled_notice: bool = False,
     ):
+        self.disabled_notice = disabled_notice
         # On stocke chaque item enrichi avec son rang absolu (1-indexé) pour
         # afficher les médailles correctement même après pagination.
         items_with_rank = [(i + 1, uid, stats) for i, (uid, stats) in enumerate(entries)]
@@ -44,6 +46,10 @@ class InviteLeaderboardView(PaginatedView):
             f"# 🏆 Classement · Invitations\n-# {self.guild.name}"
         ))
         container.add_item(Separator())
+        if self.disabled_notice:
+            container.add_item(TextDisplay(
+                "-# ⚠️ Le suivi des invitations est **désactivé** : classement figé."
+            ))
 
         if not page_items:
             container.add_item(TextDisplay(
@@ -59,7 +65,7 @@ class InviteLeaderboardView(PaginatedView):
             lines.append(
                 f"{prefix} {display} — **{stats['total']}** "
                 f"*(✅{stats['regular']} 🎁{stats['bonus']} "
-                f"🚫{stats['fake']} 🚪{stats['left']})*"
+                f"🚪{stats['left']})*"
             )
 
         container.add_item(TextDisplay("\n".join(lines)))

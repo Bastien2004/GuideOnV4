@@ -14,7 +14,7 @@ from utils.botbancmd import verifier_ban_utilisateur
 from utils.container_universel import error_container
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
-from utils.managers.invite_manager import get_link, get_user_stats
+from utils.managers.invite_manager import get_link, get_user_stats, load_invite_config
 from utils.track_commande import tracker_commande
 
 from views.invite.user_view import build_user_stats_view
@@ -62,7 +62,8 @@ async def invite_user(interaction: discord.Interaction, membre: Optional[discord
     try:
         stats = await get_user_stats(interaction.guild.id, target.id)
         link = await get_link(interaction.guild.id, target.id)
-        view = build_user_stats_view(target, stats, link, interaction.guild)
+        cfg = await load_invite_config(interaction.guild.id)
+        view = build_user_stats_view(target, stats, link, interaction.guild, cfg.get("enabled", False))
         await interaction.followup.send(view=view)
 
     except Exception:

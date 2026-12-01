@@ -4,6 +4,7 @@ views/invite/config_view.py — Interface de configuration du système d'invitat
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -11,10 +12,17 @@ import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
 
-from utils.container_universel import error_container
+from utils.container_universel import error_container, success_container
 from utils.perm_admin import is_admin
 from utils.db.models.invite import DEFAULT_ANNOUNCE_MESSAGE
-from utils.managers.invite_manager import load_invite_config, save_invite_config
+from utils.invite_rewards import reward_role_problem, revoke_reward_role_from_all
+from utils.managers.invite_manager import (
+    count_ranked,
+    load_invite_config,
+    reset_guild_stats,
+    save_invite_config,
+)
+from utils.managers.mod_log_manager import send_log
 
 from views._components.base_view import BaseLayoutView
 from views._components.select_page import SelectPageView
@@ -22,6 +30,17 @@ from views._components.text_modal import TextModal
 from utils.settings import settings
 
 log = logging.getLogger(__name__)
+
+# Références des tâches de fond lancées par ce panneau (retrait du
+# rôle-récompense après un reset, rafraîchissement du cache d'invitations) :
+# sans référence conservée, asyncio peut ramasser une tâche en cours.
+_background_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
 # ============================================================
@@ -110,7 +129,7 @@ async def create_invite_view(guild_id: int, bot, author_id: Optional[int] = None
     btn_threshold.callback = _cb_edit_threshold(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(
-            f"**🎯 Seuil requis**\n-# Seuil d'invitations obtenir le rôle.\n"
+            f"**🎯 Seuil requis**\n-# Nombre d'invitations pour obtenir le rôle.\n"
             f"-# Actuel : **{threshold}**"
         ),
         accessory=btn_threshold,
@@ -148,9 +167,22 @@ async def create_invite_view(guild_id: int, bot, author_id: Optional[int] = None
     container.add_item(Section(
         TextDisplay(
             "**✏️ Message d'annonce**\n"
-            "-# Variables : {mention} {user} {inviter} {server} {member_count}"
+            "-# Variables : {mention} {user} {display_name} {id} {inviter} {nombre_invite} {server} {member_count}"
         ),
         accessory=btn_announce_msg,
+    ))
+    container.add_item(Separator())
+
+    ranked = await count_ranked(guild_id)
+    btn_reset = Button(label="Réinitialiser", style=ButtonStyle.danger, emoji="<:recharger:1495444327629852703>")
+    btn_reset.callback = _cb_reset_leaderboard(guild_id, bot, author_id)
+    container.add_item(Section(
+        TextDisplay(
+            "**🧹 Réinitialiser le classement**\n"
+            "-# Remet à zéro les compteurs de **tous** les membres (bonus compris) et retire le rôle-récompense.\n"
+            f"-# Membres actuellement classés : **{ranked}**"
+        ),
+        accessory=btn_reset,
     ))
     container.add_item(Separator())
 
@@ -210,6 +242,19 @@ def _cb_toggle(guild_id, bot, author_id):
         current = (await load_invite_config(guild_id)).get("enabled", False)
         await save_invite_config(guild_id, {"enabled": not current})
         await _rerender(interaction, guild_id, bot, author_id)
+
+        # Cache des invitations du listener : construit dès l'activation
+        # (sinon le premier join n'était pas attribué, voire attribué à
+        # tort via un cache partiel — audit 2026-12-01, n°5), libéré à la
+        # désactivation. En tâche de fond : guild.invites() peut prendre
+        # plus que le délai de réponse d'une interaction.
+        cog = bot.get_cog("InviteListener")
+        guild = bot.get_guild(guild_id)
+        if cog is not None and guild is not None:
+            if not current:
+                _spawn(cog.refresh_guild(guild))
+            else:
+                cog.drop_guild(guild_id)
     return cb
 
 
@@ -225,21 +270,12 @@ def _cb_clear_role(guild_id, bot, author_id):
 
 
 async def _validate_role_for_invite(interaction: Interaction, role_id: int) -> Optional[str]:
-    """Vérification du rôle."""
+    """Vérification du rôle (hiérarchie, rôle géré, @everyone et, depuis le
+    2026-12-01, permissions sensibles — audit invitations n°6)."""
     guild = interaction.guild
-    role = guild.get_role(role_id) if guild else None
-    if role is None:
-        return "Rôle introuvable."
-    if role.is_default():
-        return "Le rôle **everyone** ne peut pas être utilisé."
-    if role.managed:
-        return "Ce rôle est **géré** par une intégration et ne peut pas être attribué."
-    if guild.me is not None and role.position >= guild.me.top_role.position:
-        return (
-            f"Je ne peux pas attribuer {role.mention} : son rang est "
-            f"**supérieur ou égal** au mien.\n-# Placez mon rôle plus haut dans la hiérarchie."
-        )
-    return None
+    if guild is None:
+        return "Serveur introuvable."
+    return reward_role_problem(guild, guild.get_role(role_id))
 
 
 def _cb_pick_role(guild_id, bot, author_id):
@@ -375,6 +411,75 @@ def _cb_edit_announce_message(guild_id, bot, author_id):
             min_length=1,
             max_length=500,
             style=discord.TextStyle.paragraph,
+            on_submit=on_submit,
+        )
+        await interaction.response.send_modal(modal)
+    return cb
+
+
+def _cb_reset_leaderboard(guild_id, bot, author_id):
+    """Gère le bouton de réinitialisation complète du classement (admin)."""
+    check = _guard(author_id)
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+
+        async def on_submit(inter: Interaction, value: str):
+            if value.strip().upper() != "RESET":
+                await inter.response.send_message(
+                    view=error_container("Confirmation invalide : tape `RESET` pour confirmer. Rien n'a été modifié."),
+                    ephemeral=True,
+                )
+                return
+            # Revérification au moment de valider (le modal a pu rester
+            # ouvert pendant un changement de permissions).
+            if not is_admin(inter):
+                await inter.response.send_message(
+                    view=error_container("Vous devez être **Administrateur** pour effectuer cette **action**."),
+                    ephemeral=True,
+                )
+                return
+
+            await inter.response.defer()
+            result = await reset_guild_stats(guild_id)
+            cfg = await load_invite_config(guild_id)
+
+            guild = bot.get_guild(guild_id)
+            role_note = ""
+            if guild is not None and cfg.get("reward_role_id") is not None:
+                role = guild.get_role(cfg["reward_role_id"])
+                holders = len([m for m in role.members if not m.bot]) if role is not None else 0
+                if holders:
+                    _spawn(revoke_reward_role_from_all(guild, cfg))
+                    role_note = f"\n-# Retrait du rôle-récompense en cours pour **{holders}** membre(s)."
+
+            log.info(
+                "[Invite] Classement réinitialisé guild=%s par %s : %s",
+                guild_id, inter.user.id, result,
+            )
+            await send_log(guild_id, "mod_action", [
+                ("Modérateur", inter.user.mention, True),
+                ("Action", "Réinitialisation du classement d'invitations", True),
+                ("Détail", f"{result['stats_deleted']} compteur(s) supprimé(s)", False),
+            ])
+
+            await _rerender(inter, guild_id, bot, author_id)
+            await inter.followup.send(
+                view=success_container(
+                    f"Classement d'invitations **réinitialisé** "
+                    f"({result['stats_deleted']} membre(s) remis à zéro).{role_note}"
+                ),
+                ephemeral=True,
+            )
+
+        modal = TextModal(
+            title="Réinitialiser le classement",
+            label="Tape RESET pour confirmer",
+            placeholder="RESET",
+            default="",
+            min_length=1,
+            max_length=10,
+            style=discord.TextStyle.short,
             on_submit=on_submit,
         )
         await interaction.response.send_modal(modal)

@@ -14,7 +14,10 @@ from discord.ui import Container, LayoutView, Separator, TextDisplay
 #  Fonction principale de construction
 # ============================================================
 
-def build_user_stats_view(target: discord.abc.User, stats: dict, link: Optional[dict], guild: discord.Guild) -> LayoutView:
+def build_user_stats_view(
+    target: discord.abc.User, stats: dict, link: Optional[dict], guild: discord.Guild,
+    enabled: bool = True,
+) -> LayoutView:
     """Construit l'interface de l'utilisateur."""
 
     view = LayoutView(timeout=None)
@@ -25,10 +28,16 @@ def build_user_stats_view(target: discord.abc.User, stats: dict, link: Optional[
     ))
     container.add_item(Separator())
 
+    if not enabled:
+        container.add_item(TextDisplay(
+            "-# ⚠️ Le suivi des invitations est **désactivé** sur ce serveur : ces chiffres ne bougent plus."
+        ))
+        container.add_item(Separator())
+
     container.add_item(TextDisplay(
         "### <:Stat:1547703142466982039> __Compteurs__ :\n"
         f"➤ Régulières : **{stats['regular']}**\n"
-        f"➤ Fausses : **{stats['fake']}**\n"
+        f"➤ Fausses : **{stats['fake']}** *(non comptées)*\n"
         f"➤ Bonus : **{stats['bonus']}**\n"
         f"➤ Parties : **{stats['left']}**"
     ))
@@ -56,7 +65,9 @@ def build_user_stats_view(target: discord.abc.User, stats: dict, link: Optional[
             extras = []
             if link.get("is_fake"):
                 extras.append("compte considéré comme récent")
-            if link.get("counted_left"):
+            # Présence réelle (avant : basé sur counted_left, qui ne valait
+            # True que pour un départ pénalisé < 24h — audit 2026-12-01 n°11).
+            if guild.get_member(target.id) is None:
                 extras.append("a quitté le serveur")
             suffix = f" *( {', '.join(extras)} )*" if extras else ""
             invited_by = f"-# <:valider:1495444292867723284> Invité par {inviter_txt}{suffix}"
@@ -75,5 +86,8 @@ def build_user_stats_view(target: discord.abc.User, stats: dict, link: Optional[
 
 class InviteUserView:
     @classmethod
-    def create(cls, target: discord.abc.User, stats: dict, link: Optional[dict], guild: discord.Guild) -> LayoutView:
-        return build_user_stats_view(target, stats, link, guild)
+    def create(
+        cls, target: discord.abc.User, stats: dict, link: Optional[dict], guild: discord.Guild,
+        enabled: bool = True,
+    ) -> LayoutView:
+        return build_user_stats_view(target, stats, link, guild, enabled)

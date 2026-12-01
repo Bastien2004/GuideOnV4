@@ -13,9 +13,23 @@ résolue/notifiée dès le premier envoi).
 """
 from __future__ import annotations
 
+import re
+
 import discord
 
 FALLBACK_INVITER_TEXT = "un lien inconnu (invitation vanity/externe)"
+
+# Une seule passe sur les variables {nom} (2026-12-01, audit invitations n°7) :
+# avant, une suite de str.replace() ré-interprétait les valeurs déjà
+# insérées — un pseudo contenant "{inviter}" ou "{server}" était remplacé à
+# son tour. Les variables inconnues sont laissées telles quelles.
+_VAR_RE = re.compile(r"\{(\w+)\}")
+
+
+def _safe(text: str) -> str:
+    """Neutralise mentions (@everyone, <@id>, <@&id>...) et mise en forme
+    Markdown d'un texte libre (pseudo, nom du serveur)."""
+    return discord.utils.escape_markdown(discord.utils.escape_mentions(text or ""))
 
 
 def render_announce_template(
@@ -36,17 +50,29 @@ def render_announce_template(
     déjà calculé par record_join() au moment du join (InviteListener.
     on_member_join), jamais recalculé ici. Vaut 0 quand il n'y a pas
     d'inviteur identifié (inviter_id is None — vanity/externe/ambigu).
+
+    2026-12-01 (audit n°7) : remplacement en une seule passe, et pseudo /
+    nom du serveur échappés (aucune mention ni mise en forme injectable via
+    un pseudo). Les seules mentions volontaires sont {mention} et {inviter},
+    et l'envoi restreint de toute façon les notifications à ces deux
+    membres (voir InviteListener._send_join_announce).
     """
     inviter_text = f"<@{inviter_id}>" if inviter_id is not None else FALLBACK_INVITER_TEXT
+    safe_name = _safe(member.display_name)
 
-    return (
-        (template or "")
-        .replace("{user}", member.display_name)
-        .replace("{display_name}", member.display_name)
-        .replace("{mention}", member.mention)
-        .replace("{id}", str(member.id))
-        .replace("{server}", guild.name)
-        .replace("{member_count}", str(guild.member_count or 0))
-        .replace("{inviter}", inviter_text)
-        .replace("{nombre_invite}", str(inviter_total))
-    )
+    values = {
+        "user": safe_name,
+        "display_name": safe_name,
+        "mention": member.mention,
+        "id": str(member.id),
+        "server": _safe(guild.name),
+        "member_count": str(guild.member_count or 0),
+        "inviter": inviter_text,
+        "nombre_invite": str(inviter_total),
+    }
+
+    def _sub(match: re.Match) -> str:
+        key = match.group(1)
+        return values.get(key, match.group(0))
+
+    return _VAR_RE.sub(_sub, template or "")

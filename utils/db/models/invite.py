@@ -14,21 +14,27 @@ Trois tables :
 
 - InviteStat : 1 ligne par (serveur, membre). Compteurs d'invitations
   (regular / fake / bonus / left). Le `total` n'est PAS stocké : il est
-  calculé (regular + bonus - fake - left) pour éviter toute incohérence
-  entre la somme et les composantes.
+  calculé (regular + bonus - left) pour éviter toute incohérence entre la
+  somme et les composantes. `fake` est purement informatif depuis le
+  2026-12-01 (voir InviteStat.total).
 
 - InviteLink : 1 ligne par membre ayant rejoint le serveur. Mémorise QUI a
   invité ce membre (inviter_id), via quel code, et si le compte était considéré
   comme "fake" à l'arrivée. C'est cette table qui permet, au départ d'un membre,
   d'attribuer la pénalité "left" au VRAI inviteur (corrige le bug V3 qui
   l'attribuait au premier inviteur trouvé). Le flag `counted_left` garantit
-  l'idempotence : on ne pénalise qu'une fois.
+  l'idempotence : on ne pénalise qu'une fois. Depuis le 2026-12-01,
+  `credited_inviter_id`/`credited_at` mémorisent le crédit "vivant" du
+  membre : un membre ne rapporte qu'UN point à la fois, quel que soit le
+  nombre de départs/retours (voir InviteLink).
 
 Tous les IDs Discord (snowflakes) sont en BigInteger.
 """
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Boolean, Index, Integer, String, Text
+from datetime import datetime
+
+from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from utils.db.base import Base, TimestampMixin
@@ -116,8 +122,16 @@ class InviteStat(Base, TimestampMixin):
 
     @property
     def total(self) -> int:
-        """Total effectif : regular + bonus - fake - left (jamais stocké)."""
-        return self.regular + self.bonus - self.fake - self.left
+        """Total effectif : regular + bonus - left (jamais stocké).
+
+        2026-12-01 (audit invitations, n°3) : `fake` n'est PLUS soustrait.
+        Une arrivée de compte récent n'incrémente jamais `regular` (voir
+        invite_manager.record_join) : la soustraire en plus revenait à
+        retirer un point à l'inviteur pour chaque vrai nouvel utilisateur
+        de Discord. `fake` reste affiché à titre informatif. Calculé à la
+        volée, donc tous les totaux existants sont corrigés sans migration.
+        """
+        return self.regular + self.bonus - self.left
 
     def to_dict(self) -> dict:
         """Représentation dict compatible avec le format V3 (total inclus)."""
@@ -162,6 +176,18 @@ class InviteLink(Base, TimestampMixin):
     # Garantit l'idempotence : un départ ne pénalise l'inviteur qu'une fois.
     counted_left: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # Crédit "vivant" du membre (2026-12-01, audit invitations n°1 et n°4).
+    # Un membre ne rapporte qu'UN point à la fois : tant que ce champ est
+    # renseigné, un nouveau retour sur le serveur (même via un autre lien)
+    # ne recrédite personne. Il n'est remis à None que si le crédit est
+    # annulé par la pénalité "left" (départ < 24h après `credited_at`) ou
+    # par une réinitialisation complète du classement du serveur.
+    credited_inviter_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Date du crédit : c'est elle (et non plus updated_at, qui n'est pas
+    # rafraîchi quand un retour ne modifie aucune valeur) qui sert à la
+    # fenêtre de pénalité "left".
+    credited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     __table_args__ = (
         # Retrouver rapidement tous les membres invités par un inviteur donné.
         Index("ix_invite_links_inviter", "guild_id", "inviter_id"),
@@ -175,17 +201,13 @@ class InviteLink(Base, TimestampMixin):
             "invite_code": self.invite_code,
             "is_fake": self.is_fake,
             "counted_left": self.counted_left,
+            "credited_inviter_id": self.credited_inviter_id,
+            "credited_at": self.credited_at,
             "created_at": self.created_at,
-            # updated_at (TimestampMixin, onupdate=_utcnow) est rafraîchi par
-            # CHAQUE UPDATE de la ligne — y compris la branche rejoin de
-            # record_join(), qui ne touche jamais created_at (figé au tout
-            # premier INSERT). C'est donc updated_at, pas created_at, qui
-            # reflète la date du DERNIER (ré)arrivée — voir son usage dans
-            # on_member_remove (fenêtre de pénalité "left" de 24h), corrigé le
-            # 2026-10-14 : avant ça, un membre qui rejoignait puis repartait
-            # vite après un rejoin pouvait voir la pénalité "left" ignorée à
-            # tort, le calcul se basant sur la date du tout premier join,
-            # potentiellement vieille de plusieurs mois.
+            # updated_at : date de la dernière modification de la ligne. N'est
+            # PLUS utilisé pour la fenêtre de pénalité "left" (2026-12-01) :
+            # SQLAlchemy n'émet aucun UPDATE quand un retour ne change aucune
+            # valeur, donc updated_at n'était pas fiable — voir credited_at.
             "updated_at": self.updated_at,
         }
 

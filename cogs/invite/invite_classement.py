@@ -15,7 +15,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container, info_container
 from utils.error_handler import handle_app_command_error
-from utils.managers.invite_manager import get_leaderboard
+from utils.managers.invite_manager import get_leaderboard, load_invite_config
 from views.invite.leaderboard_view import InviteLeaderboardView
 
 log = logging.getLogger(__name__)
@@ -36,9 +36,9 @@ async def invite_classement(interaction: discord.Interaction) -> None:
     if not await verifier_ban_utilisateur(interaction):
         return
 
-    # 🕒 Defer.
+    # 🕒 Defer (public, comme /invite user — audit 2026-12-01 n°11).
     try:
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer()
     except (discord.NotFound, discord.HTTPException):
         return
 
@@ -51,14 +51,18 @@ async def invite_classement(interaction: discord.Interaction) -> None:
 
     # 🧩 Récupère le classement d'invitations.
     try:
+        # Tri et filtrage (total > 0) faits en SQL par le manager.
         entries = await get_leaderboard(interaction.guild.id, limit=LEADERBOARD_MAX, offset=0)
-        entries = [(uid, s) for uid, s in entries if s["total"] > 0]
+        enabled = (await load_invite_config(interaction.guild.id)).get("enabled", False)
 
         if not entries:
             await interaction.followup.send(view=info_container("**Aucun membre** n'a encore d'__invitations__ sur ce serveur."))
             return
 
-        view = InviteLeaderboardView(entries, guild=interaction.guild, owner_id=interaction.user.id, per_page=10)
+        view = InviteLeaderboardView(
+            entries, guild=interaction.guild, owner_id=interaction.user.id, per_page=10,
+            disabled_notice=not enabled,
+        )
         await interaction.followup.send(view=view)
 
     except Exception:
