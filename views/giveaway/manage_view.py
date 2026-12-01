@@ -30,6 +30,7 @@ from utils.container_universel import error_container, success_container
 from utils.giveaway_logic import (
     adjust_end_time,
     close_giveaway,
+    count_eligible_replacements,
     log_action,
     refresh_panel_now,
     reroll,
@@ -39,11 +40,13 @@ from utils.managers.giveaway_manager import (
     delete_giveaway,
     get_giveaway,
     get_participants,
+    max_winners,
     update_giveaway,
+    winners_limit_message,
 )
 from utils.perm_admin import is_admin
 from views._components.text_modal import TextModal
-from views.giveaway.create_view import MAX_PRIZE_LENGTH, MAX_WINNERS, fmt_duration, parse_duration
+from views.giveaway.create_view import MAX_PRIZE_LENGTH, fmt_duration, parse_duration
 
 log = logging.getLogger(__name__)
 
@@ -153,11 +156,18 @@ async def create_manage_view(giveaway_data: dict, guild: discord.Guild,
         btn_wc.callback = _cb_edit_winners_count(gid, guild, owner_id, is_gold_guild)
         container.add_item(ActionRow(btn_prize, btn_wc, btn_parts, btn_del))
     else:
-        container.add_item(TextDisplay(
+        # Reroll impossible si plus aucun participant éligible n'a jamais
+        # gagné (Paul, 2026-12-01) : le bouton est grisé au lieu de laisser
+        # cliquer pour rien.
+        can_reroll = (not cancelled) and await count_eligible_replacements(guild, giveaway_data, limit=1) > 0
+        actions_text = (
             "### ⚙️ Actions\n"
             "-# 🔄 **Reroll** : remplace tout ou partie des gagnants (anciens gagnants exclus) · 👥 liste *(Gold+)*"
-        ))
-        btn_reroll = Button(label="Reroll", style=ButtonStyle.primary, emoji="🔄", disabled=cancelled)
+        )
+        if not can_reroll and not cancelled:
+            actions_text += "\n-# ⚠️ Aucun participant éligible : reroll impossible."
+        container.add_item(TextDisplay(actions_text))
+        btn_reroll = Button(label="Reroll", style=ButtonStyle.primary, emoji="🔄", disabled=not can_reroll)
         btn_reroll.callback = _cb_reroll(gid, guild, owner_id, is_gold_guild)
         container.add_item(ActionRow(btn_reroll, btn_parts, btn_del))
 
@@ -392,10 +402,11 @@ def _cb_edit_winners_count(gid, guild, owner_id, is_gold_guild):
             except ValueError:
                 await inter.response.send_message(view=error_container("Le nombre doit être un **entier**."), ephemeral=True)
                 return
-            if not 1 <= n <= MAX_WINNERS:
-                await inter.response.send_message(
-                    view=error_container(f"Entre **1** et **{MAX_WINNERS}** gagnants."), ephemeral=True,
-                )
+            if n < 1:
+                await inter.response.send_message(view=error_container("Il faut au moins **1 gagnant**."), ephemeral=True)
+                return
+            if n > max_winners(guild.id):
+                await inter.response.send_message(view=error_container(winners_limit_message(guild.id)), ephemeral=True)
                 return
             fresh = await get_giveaway(gid)
             if fresh is None or fresh["ended"]:
@@ -410,7 +421,7 @@ def _cb_edit_winners_count(gid, guild, owner_id, is_gold_guild):
 
         modal = TextModal(
             title="✏️ Nombre de gagnants",
-            label=f"Nombre de gagnants (1 à {MAX_WINNERS})",
+            label=f"Nombre de gagnants (1 à {max_winners(guild.id)})",
             placeholder="1, 2, 5…",
             default=str(data["winners_count"]),
             min_length=1, max_length=3,
@@ -441,7 +452,16 @@ def _cb_reroll(gid, guild, owner_id, is_gold_guild):
             return
 
         winners = list(data.get("winners") or [])
-        state = {"selected": list(winners)}
+        needed = len(winners) if winners else data["winners_count"]
+        # Remplaçants possibles (éligibles, jamais gagnants), calculé une
+        # fois à l'ouverture : sert à griser la confirmation.
+        available = await count_eligible_replacements(guild, data, limit=needed)
+        if available == 0:
+            await interaction.response.send_message(
+                view=error_container("Aucun participant éligible : reroll impossible."), ephemeral=True,
+            )
+            return
+        state = {"selected": list(winners)[:available]}
 
         async def do_reroll(inter: Interaction, replace: Optional[list[int]]):
             if not await check(inter):
@@ -478,6 +498,10 @@ def _cb_reroll(gid, guild, owner_id, is_gold_guild):
             c.add_item(Separator())
             back = Button(label="Retour", style=ButtonStyle.secondary, emoji="↩️")
             back.callback = on_back
+            c.add_item(TextDisplay(
+                f"-# 👥 Remplaçant(s) éligible(s) disponible(s) : **{available}**"
+                + (" ou plus" if available >= needed else "")
+            ))
             if winners:
                 select = Select(
                     placeholder="Gagnants à remplacer",
@@ -496,9 +520,15 @@ def _cb_reroll(gid, guild, owner_id, is_gold_guild):
 
                 select.callback = on_select
                 c.add_item(ActionRow(select))
+                too_many = len(state["selected"]) > available
+                if too_many:
+                    c.add_item(TextDisplay(
+                        f"-# ⚠️ Pas assez de remplaçants : sélectionne au plus **{available}** gagnant(s)."
+                    ))
                 confirm = Button(
                     label=f"Remplacer {len(state['selected'])} gagnant(s)",
-                    style=ButtonStyle.danger, emoji="🔄", disabled=not state["selected"],
+                    style=ButtonStyle.danger, emoji="🔄",
+                    disabled=(not state["selected"]) or too_many,
                 )
 
                 async def on_confirm(inter: Interaction):

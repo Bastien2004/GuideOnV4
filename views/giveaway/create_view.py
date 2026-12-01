@@ -31,10 +31,13 @@ from utils.giveaway_logic import safe_mentions
 from utils.managers.giveaway_manager import (
     MAX_BONUS_EXTRA,
     MAX_BONUS_ROLES,
+    MAX_WINNERS_GOLD,
     create_giveaway,
     delete_giveaway,
     get_giveaway,
+    max_winners,
     set_message_id,
+    winners_limit_message,
 )
 from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
@@ -46,7 +49,9 @@ log = logging.getLogger(__name__)
 # Limites raisonnables (cohérentes avec le V3)
 MIN_DURATION = 10            # 10 secondes
 MAX_DURATION = 365 * 86400   # 1 an
-MAX_WINNERS = 100
+# Limite absolue (Gold+) ; la limite réelle dépend du serveur : voir
+# giveaway_manager.max_winners() — 15, ou 25 pour un serveur Gold+.
+MAX_WINNERS = MAX_WINNERS_GOLD
 MAX_PRIZE_LENGTH = 500
 MAX_MIN_INVITES = 10_000
 MAX_SERVER_AGE_DAYS = 3650   # 10 ans
@@ -363,9 +368,9 @@ def _cb_winners(guild, ctx, author_id):
                     ephemeral=True,
                 )
                 return
-            if n > MAX_WINNERS:
+            if n > max_winners(guild.id):
                 await inter.response.send_message(
-                    view=error_container(f"Maximum **{MAX_WINNERS}** gagnants."),
+                    view=error_container(winners_limit_message(guild.id)),
                     ephemeral=True,
                 )
                 return
@@ -373,7 +378,7 @@ def _cb_winners(guild, ctx, author_id):
             await _rerender(inter, guild, ctx, author_id)
         modal = TextModal(
             title="👥 Nombre de gagnants",
-            label="Combien de gagnants ?",
+            label=f"Combien de gagnants ? (max {max_winners(guild.id)})",
             placeholder="1, 2, 5…",
             default=str(ctx["winners_count"]) if ctx.get("winners_count") else "1",
             min_length=1, max_length=3,
@@ -740,6 +745,11 @@ async def _finalize_giveaway(
             requirements=requirements,
             bonus_entries=ctx.get("bonus_entries") or [],
         )
+    except ValueError as exc:
+        # Ex. : nombre de gagnants au-dessus de la limite (statut Gold+
+        # perdu entre-temps).
+        await interaction.followup.send(view=error_container(str(exc)), ephemeral=True)
+        return
     except Exception:
         log.exception("Échec création giveaway DB")
         await interaction.followup.send(

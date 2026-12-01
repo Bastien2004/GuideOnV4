@@ -53,6 +53,10 @@ ALLOWED_REQUIREMENT_KEYS = {
 MAX_BONUS_ROLES = 5
 MAX_BONUS_EXTRA = 10
 
+# Nombre maximum de gagnants par giveaway (Paul, 2026-12-01).
+MAX_WINNERS_STANDARD = 15
+MAX_WINNERS_GOLD = 25
+
 _gid_locks: dict[str, asyncio.Lock] = {}
 _guild_locks: dict[int, asyncio.Lock] = {}
 
@@ -113,6 +117,25 @@ def _sanitize_requirements(req: Optional[dict]) -> dict:
     return {k: v for k, v in req.items() if k in ALLOWED_REQUIREMENT_KEYS}
 
 
+def max_winners(guild_id: int) -> int:
+    """Nombre maximum de gagnants autorisé pour ce serveur : 15, ou 25 pour
+    un serveur Gold+."""
+    try:
+        from utils.managers.boutique_manager import is_gold_id
+        gold = bool(is_gold_id(guild_id))
+    except Exception:
+        gold = False
+    return MAX_WINNERS_GOLD if gold else MAX_WINNERS_STANDARD
+
+
+def winners_limit_message(guild_id: int) -> str:
+    """Message d'erreur quand le nombre de gagnants dépasse la limite."""
+    limit = max_winners(guild_id)
+    if limit >= MAX_WINNERS_GOLD:
+        return f"Maximum **{limit}** gagnants par giveaway."
+    return f"Maximum **{limit}** gagnants par giveaway (**{MAX_WINNERS_GOLD}** avec Gold+)."
+
+
 def sanitize_bonus_entries(entries: Optional[list]) -> list[dict]:
     """Normalise les participations bonus : [{"role_id": int, "extra": int}],
     un rôle au plus une fois, `extra` borné à 1..MAX_BONUS_EXTRA, au plus
@@ -158,6 +181,12 @@ async def create_giveaway(
 
     if winners_count < 1:
         raise ValueError("winners_count doit être >= 1")
+    if winners_count > max_winners(guild_id):
+        raise ValueError(
+            f"Maximum {max_winners(guild_id)} gagnants par giveaway"
+            + ("" if max_winners(guild_id) >= MAX_WINNERS_GOLD else f" ({MAX_WINNERS_GOLD} avec Gold+)")
+            + "."
+        )
     if duration_seconds <= 0:
         raise ValueError("duration_seconds doit être > 0")
     if not prize or not prize.strip():
@@ -229,6 +258,8 @@ async def update_giveaway(giveaway_id: str, **updates) -> Optional[dict]:
             g = await session.get(Giveaway, giveaway_id)
             if g is None:
                 return None
+            if "winners_count" in clean and not 1 <= int(clean["winners_count"]) <= max_winners(g.guild_id):
+                raise ValueError(f"winners_count hors limite (1 à {max_winners(g.guild_id)})")
             for k, v in clean.items():
                 setattr(g, k, v)
             await session.flush()

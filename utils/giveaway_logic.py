@@ -439,6 +439,25 @@ async def close_giveaway(bot: discord.Client, giveaway_id: str, *, actor_id: Opt
 # 🔄 Reroll partiel
 # ======================================================
 
+def _past_winners(giveaway: dict) -> set[int]:
+    """Tous les gagnants actuels et passés (tirage initial + rerolls)."""
+    past: set[int] = set(giveaway.get("winners") or [])
+    for entry in giveaway.get("winners_history") or []:
+        past.update(entry.get("winners") or [])
+        past.update(entry.get("new") or [])
+    return past
+
+
+async def count_eligible_replacements(guild: discord.Guild, giveaway: dict, *, limit: int) -> int:
+    """Nombre de participants pouvant encore être tirés lors d'un reroll
+    (éligibles et jamais gagnants), plafonné à `limit` pour s'arrêter dès
+    qu'on en a trouvé assez. Sert à désactiver le bouton de reroll quand
+    personne ne peut remplacer les gagnants (Paul, 2026-12-01)."""
+    if limit <= 0:
+        return 0
+    pool = await get_participants(giveaway["id"])
+    return len(await draw_winners(guild, giveaway, pool, limit, exclude=_past_winners(giveaway)))
+
 async def reroll(
     bot: discord.Client, giveaway_id: str, *, replace: Optional[list[int]], actor_id: int,
 ) -> tuple[list[int], list[int]] | str:
@@ -469,13 +488,18 @@ async def reroll(
         to_draw = giveaway["winners_count"]
     kept = [w for w in current if w not in set(replaced)]
 
-    past: set[int] = set(current)
-    for entry in giveaway.get("winners_history") or []:
-        past.update(entry.get("winners") or [])
-        past.update(entry.get("new") or [])
-
     pool = await get_participants(giveaway_id)
-    new = await draw_winners(guild, giveaway, pool, to_draw, exclude=past)
+    new = await draw_winners(guild, giveaway, pool, to_draw, exclude=_past_winners(giveaway))
+    # Jamais de gagnant retiré sans remplaçant : si on ne trouve pas assez
+    # de participants éligibles, rien n'est modifié (avant, le gagnant
+    # remplacé disparaissait et ne pouvait plus être remis — audit final).
+    if not new:
+        return "Aucun participant éligible pour un reroll : rien n'a été modifié."
+    if current and len(new) < len(replaced):
+        return (
+            f"Seulement **{len(new)}** remplaçant(s) éligible(s) pour **{len(replaced)}** gagnant(s) "
+            f"sélectionné(s) : rien n'a été modifié. Sélectionne au plus **{len(new)}** gagnant(s)."
+        )
     final = await record_draw(giveaway_id, kept + new, {
         "type": "reroll", "replaced": replaced, "new": new, "by": actor_id,
     }) or giveaway
