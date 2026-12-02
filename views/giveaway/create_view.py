@@ -51,7 +51,7 @@ MAX_ACCOUNT_AGE_DAYS = 3650
 
 EMOJI_EDIT = "<:modifier:1495444144712192003>"
 EMOJI_SUPP = "<:supprimer:1495444051623809075>"
-EMOJI_BACK = <:retour:1515658955190308995>
+EMOJI_BACK = "<:retour:1515658955190308995>"
 
 # ============================================================
 # ⛏️ Fonctions utilitaires
