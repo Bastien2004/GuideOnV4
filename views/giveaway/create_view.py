@@ -150,7 +150,7 @@ async def create_giveaway_setup_view(guild: discord.Guild, ctx: dict, author_id:
 
     # ─── 🏆 Prix ──────────────────────────────────────
     prize_display = ctx.get("prize") or "`Non défini`"
-    btn_prize = Button(emoji="EMOJI_EDIT", style=ButtonStyle.secondary, disabled=locked)
+    btn_prize = Button(emoji=EMOJI_EDIT, style=ButtonStyle.secondary, disabled=locked)
     btn_prize.callback = _cb_prize(guild, ctx, author_id)
     container.add_item(Section(
         TextDisplay(f"### 🏆 Prix à gagner\n**{prize_display}**"),
@@ -159,7 +159,7 @@ async def create_giveaway_setup_view(guild: discord.Guild, ctx: dict, author_id:
 
     # ─── ⏱️ Durée ────────────────────────────────────
     dur_display = fmt_duration(ctx["duration_seconds"]) if ctx.get("duration_seconds") else "`Non défini`"
-    btn_dur = Button(emoji="EMOJI_EDIT", style=ButtonStyle.secondary, disabled=locked)
+    btn_dur = Button(emoji=EMOJI_EDIT, style=ButtonStyle.secondary, disabled=locked)
     btn_dur.callback = _cb_duration(guild, ctx, author_id)
     container.add_item(Section(
         TextDisplay(f"### ⏱️ Durée\n**{dur_display}**"),
@@ -168,7 +168,7 @@ async def create_giveaway_setup_view(guild: discord.Guild, ctx: dict, author_id:
 
     # ─── 👥 Gagnants ─────────────────────────────────
     win_display = str(ctx["winners_count"]) if ctx.get("winners_count") else "`Non défini`"
-    btn_win = Button(emoji="EMOJI_EDIT", style=ButtonStyle.secondary, disabled=locked)
+    btn_win = Button(emoji=EMOJI_EDIT, style=ButtonStyle.secondary, disabled=locked)
     btn_win.callback = _cb_winners(guild, ctx, author_id)
     container.add_item(Section(
         TextDisplay(f"### 👥 Nombre de gagnants\n**{win_display}**"),
@@ -177,7 +177,7 @@ async def create_giveaway_setup_view(guild: discord.Guild, ctx: dict, author_id:
 
     # ─── 📢 Salon ─────────────────────────────────────
     ch_display = _fmt_channel(guild, ctx.get("channel_id"))
-    btn_ch = Button(emoji="EMOJI_EDIT", style=ButtonStyle.secondary, disabled=locked)
+    btn_ch = Button(emoji=EMOJI_EDIT, style=ButtonStyle.secondary, disabled=locked)
     btn_ch.callback = _cb_channel(guild, ctx, author_id)
     container.add_item(Section(
         TextDisplay(f"### 📢 Salon d'envoi\n**{ch_display}**"),
@@ -204,7 +204,7 @@ async def create_giveaway_setup_view(guild: discord.Guild, ctx: dict, author_id:
     bonus_lines = "\n".join(
         f"• {_fmt_role(guild, b['role_id'])} : **+{b['extra']}**" for b in bonus
     ) or "`Aucune`"
-    btn_bonus = Button(emoji="EMOJI_EDIT", style=ButtonStyle.secondary, disabled=locked)
+    btn_bonus = Button(emoji=EMOJI_EDIT, style=ButtonStyle.secondary, disabled=locked)
     btn_bonus.callback = _cb_bonus(guild, ctx, author_id)
 
     container.add_item(Separator())
