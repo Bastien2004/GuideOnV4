@@ -1,12 +1,7 @@
 """
-views/giveaway/blacklist_view.py — Panneau /giveaway blacklist (admin).
-
-Affiche la blacklist du serveur paginée (10/page). Actions :
-- "Ajouter" → UserSelect ephemeral + modal optionnel (raison + durée en jours)
-- "Retirer" → UserSelect des utilisateurs actuellement blacklist
-- "Purger expirés" → supprime les entrées expirées
-- "Rafraîchir"
+views/giveaway/blacklist_view.py — Interface du /giveaway blacklist.
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,9 +11,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import (
-    ActionRow, Button, Container, LayoutView, Separator, TextDisplay,
-)
+from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, info_container, success_container
 from utils.perm_admin import is_admin
@@ -29,15 +22,37 @@ from utils.managers.giveaway_manager import (
     remove_from_blacklist,
     remove_user_from_active_giveaways,
 )
+
 from views._components.text_modal import TextModal
 from views._components.user_select import UserSelect
 
 log = logging.getLogger(__name__)
 
+
+# ============================================================
+# ⚙️ Paramètres
+# ============================================================
+
 PER_PAGE = 10
 MAX_REASON_LENGTH = 500
-MAX_DURATION_DAYS = 365 * 10  # 10 ans
+MAX_DURATION_DAYS = 365 * 10
 
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
+EMOJI_PRECEDENT = "<:precedent:1515658763913138236>"
+EMOJI_SUIVANT = "<:suivant:1515658825913339904>"
+EMOJI_AJOUTER = "<:valider:1495444292867723284>"
+EMOJI_RETIRER = "<:supprimer:1495444051623809075>"
+EMOJI_REFRESH = "<:recharger:1495444327629852703>"
+EMOJI_BACK = "<:retour:1515658955190308995>"
+EMOJI_ANNULER = "<:annuler:1495444256754761979>"
+
+# ============================================================
+# ⛏️ Fonctions utilitaires
+# ============================================================
 
 def _fmt_expires(expires_at: Optional[datetime]) -> str:
     if expires_at is None:
@@ -48,11 +63,9 @@ def _fmt_expires(expires_at: Optional[datetime]) -> str:
 
 
 def _parse_duration_days(s: str) -> Optional[int]:
-    """Parse une durée en jours simple : entier, ou 'Nd' pour N jours. None si invalide ou vide."""
     s = s.strip()
     if not s or s == "0":
         return None
-    # accepte "30" ou "30d"
     m = re.fullmatch(r"(\d+)d?", s.lower())
     if not m:
         return None
@@ -63,44 +76,48 @@ def _parse_duration_days(s: str) -> Optional[int]:
 
 
 async def _log_blacklist(guild_id: int, moderator_id: int, target_id: int, action: str, extra: Optional[str] = None) -> None:
-    """Journalise une action de blacklist dans les logs de modération (audit n°13)."""
     try:
         from utils.managers.mod_log_manager import log_mod_action
         await log_mod_action(guild_id, action, moderator_id, target_id, "Blacklist giveaway", extra=extra)
     except Exception:
-        log.exception("[Giveaway] Journalisation blacklist impossible (guild=%s)", guild_id)
+        log.exception("[Giveaway] Log blacklist impossible (guild=%s)", guild_id)
 
 
-async def _after_blacklist_add(guild: discord.Guild, user_id: int, moderator_id: int,
-                               reason: Optional[str], days: Optional[int]) -> None:
-    """Retire le membre de tous les giveaways en cours du serveur, met à jour
-    leurs panneaux et journalise."""
+async def _after_blacklist_add(guild: discord.Guild, user_id: int, moderator_id: int, reason: Optional[str], days: Optional[int]) -> None:
+    """Retire le membre de tous les giveaways en cours du serveur."""
+
     try:
         from utils.giveaway_logic import schedule_panel_refresh
         affected = await remove_user_from_active_giveaways(guild.id, user_id)
         for gid in affected:
             schedule_panel_refresh(guild, gid, delay=2.0)
+
     except Exception:
         log.exception("[Giveaway] Retrait des participations du membre blacklisté impossible (guild=%s)", guild.id)
         affected = []
     detail = f"Durée : {f'{days} jour(s)' if days else 'définitive'}"
+    
     if reason:
         detail += f"\nRaison : {reason[:300]}"
+    
     if affected:
         detail += f"\nRetiré de {len(affected)} giveaway(s) en cours"
+
     await _log_blacklist(guild.id, moderator_id, user_id, "Ajout à la blacklist giveaway", detail)
 
+
+# ============================================================
+# 🧩 Interface principale
+# ============================================================
 
 class BlacklistView(LayoutView):
     """Panneau de gestion de la blacklist giveaway."""
 
-    def __init__(
-        self, guild: discord.Guild, entries: list[dict],
-        owner_id: int, page: int = 0,
-    ):
+    def __init__(self, guild: discord.Guild, entries: list[dict], owner_id: int, page: int = 0):
+
         super().__init__(timeout=600)
         self.guild = guild
-        self.entries = entries  # déjà filtrés (sans expirés)
+        self.entries = entries
         self.owner_id = owner_id
         self.page = page
         self.total_pages = max(1, (len(entries) + PER_PAGE - 1) // PER_PAGE)
@@ -113,6 +130,7 @@ class BlacklistView(LayoutView):
                 ephemeral=True,
             )
             return False
+        
         if not is_admin(interaction):
             await interaction.response.send_message(
                 view=error_container("Vous devez être **Administrateur**."),
@@ -124,13 +142,11 @@ class BlacklistView(LayoutView):
     def _build(self):
         container = Container()
 
-        container.add_item(TextDisplay("# 🚫 Blacklist · Giveaway"))
-        container.add_item(TextDisplay(f"-# {len(self.entries)} entrée(s) active(s)"))
+        container.add_item(TextDisplay("# <:interdit:1539589224049807430> Blacklist giveaway"))
         container.add_item(Separator())
 
-        # ── Liste paginée ─────────────────────────────────
         if not self.entries:
-            container.add_item(TextDisplay("-# 🤷 Aucun utilisateur blacklist sur ce serveur."))
+            container.add_item(TextDisplay("-# <:AI:1547703102273093633> Aucun utilisateur blacklist sur ce serveur."))
         else:
             start = self.page * PER_PAGE
             end = start + PER_PAGE
@@ -139,49 +155,45 @@ class BlacklistView(LayoutView):
             lines = []
             for entry in page_items:
                 uid = entry["user_id"]
-                reason = entry.get("reason") or "*aucune raison*"
+                reason = entry.get("reason") or "`aucune raison spécifiée`"
                 exp = _fmt_expires(entry.get("expires_at"))
                 added_by = entry.get("added_by")
                 lines.append(
-                    f"-# 🚫 <@{uid}>\n"
+                    f"-# 👤 <@{uid}>\n"
                     f"-# ↳ {reason}\n"
                     f"-# ↳ {exp} · ajouté par <@{added_by}>"
                 )
             container.add_item(TextDisplay("\n".join(lines)))
             container.add_item(Separator())
 
-            # Pagination
             if self.total_pages > 1:
-                btn_prev = Button(label="◀", style=ButtonStyle.secondary,
+                btn_prev = Button(label=EMOJI_PRECEDENT, style=ButtonStyle.secondary,
                                   disabled=(self.page == 0))
                 btn_prev.callback = self._on_prev
                 btn_page = Button(
                     label=f"Page {self.page + 1} / {self.total_pages}",
                     style=ButtonStyle.secondary, disabled=True,
                 )
-                btn_next = Button(label="▶", style=ButtonStyle.secondary,
+                btn_next = Button(label=EMOJI_SUIVANT, style=ButtonStyle.secondary,
                                   disabled=(self.page >= self.total_pages - 1))
                 btn_next.callback = self._on_next
                 container.add_item(ActionRow(btn_prev, btn_page, btn_next))
                 container.add_item(Separator())
 
-        # ── Actions ───────────────────────────────────────
-        btn_add = Button(label="Ajouter", style=ButtonStyle.success, emoji="➕")
+
+        btn_add = Button(label="Ajouter", style=ButtonStyle.success, emoji=EMOJI_AJOUTER)
         btn_add.callback = self._on_add
-        btn_remove = Button(label="Retirer", style=ButtonStyle.danger, emoji="➖")
+        btn_remove = Button(label="Retirer", style=ButtonStyle.danger, emoji=EMOJI_RETIRER)
         btn_remove.callback = self._on_remove
-        btn_purge = Button(label="Purger expirés", style=ButtonStyle.secondary, emoji="🧹")
-        btn_purge.callback = self._on_purge
-        btn_refresh = Button(label="Rafraîchir", style=ButtonStyle.secondary, emoji="🔄")
+        btn_refresh = Button(label="Rafraîchir", style=ButtonStyle.secondary, emoji=EMOJI_REFRESH)
         btn_refresh.callback = self._on_refresh
-        container.add_item(ActionRow(btn_add, btn_remove, btn_purge, btn_refresh))
+        container.add_item(ActionRow(btn_add, btn_remove, btn_refresh))
 
         container.add_item(Separator())
         container.add_item(TextDisplay("-# GuideOn Studio"))
 
         self.add_item(container)
 
-    # ─── Pagination ──────────────────────────────────────
 
     async def _reload(self, interaction: Interaction):
         """Recharge la blacklist depuis la DB et redessine la vue."""
@@ -215,7 +227,6 @@ class BlacklistView(LayoutView):
         await interaction.response.defer()
         await self._reload(interaction)
 
-    # ─── Actions ──────────────────────────────────────────
 
     async def _on_add(self, interaction: Interaction):
         async def back_to_main(back_inter: Interaction):
@@ -244,8 +255,6 @@ class BlacklistView(LayoutView):
                 )
                 return
 
-            # Modal raison + durée (les deux optionnels). Discord ouvre le modal
-            # par-dessus naturellement, pas de problème UX.
             async def on_submit(inter: Interaction, reason: str, duration: str):
                 reason = reason.strip() or None
                 days = _parse_duration_days(duration)
@@ -258,16 +267,14 @@ class BlacklistView(LayoutView):
                         expires_at=expires_at,
                     )
                 except Exception:
-                    log.exception("Échec add_to_blacklist")
+                    log.exception("[GIVEAWAY] Échec de la blacklist d'un membre (guild=%s, user=%s)", sel.guild.id, uid)
                     await inter.response.send_message(
                         view=error_container("Erreur lors de l'**ajout** à la blacklist."),
                         ephemeral=True,
                     )
                     return
-                # Blacklister exclut aussi des giveaways EN COURS (avant :
-                # seulement des participations futures — audit n°1).
+
                 await _after_blacklist_add(sel.guild, uid, sel.user.id, reason, days)
-                # Retour direct à la vue principale (l'entrée s'y verra)
                 entries = await get_blacklist(self.guild.id, include_expired=False)
                 new_view = BlacklistView(
                     guild=self.guild, entries=entries,
@@ -276,7 +283,7 @@ class BlacklistView(LayoutView):
                 await inter.response.edit_message(view=new_view)
 
             modal = _BlacklistAddModal(
-                title=f"🚫 Blacklist · {uid}",
+                title=f"<:interdit:1539589224049807430> Blacklist {uid}",
                 on_submit=on_submit,
             )
             await sel.response.send_modal(modal)
@@ -285,13 +292,13 @@ class BlacklistView(LayoutView):
             placeholder="Sélectionner un utilisateur",
             on_select=on_user_select, min_values=1, max_values=1,
         )
-        btn_cancel = Button(label="Annuler", style=ButtonStyle.secondary, emoji="↩️")
+        btn_cancel = Button(label="Annuler", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
         btn_cancel.callback = back_to_main
 
         temp = LayoutView(timeout=120)
         c = Container()
-        c.add_item(TextDisplay("# ➕ Ajouter à la blacklist"))
-        c.add_item(TextDisplay("-# Sélectionne l'utilisateur à blacklist."))
+        c.add_item(TextDisplay("# <:ajouter:1515658880913139200> Ajouter à la blacklist"))
+        c.add_item(TextDisplay("-# Sélectionne l'utilisateur à blacklister."))
         c.add_item(Separator())
         c.add_item(ActionRow(select))
         c.add_item(Separator())
@@ -302,7 +309,7 @@ class BlacklistView(LayoutView):
     async def _on_remove(self, interaction: Interaction):
         if not self.entries:
             await interaction.response.send_message(
-                view=info_container("La blacklist est **vide**."),
+                view=info_container("Aucun membre n'est blacklisté sur ce serveur."),
                 ephemeral=True,
             )
             return
@@ -323,22 +330,21 @@ class BlacklistView(LayoutView):
             if removed:
                 await _log_blacklist(sel.guild.id, sel.user.id, uid, "Retrait de la blacklist giveaway")
             if not removed:
-                # Pas dans la blacklist → message d'info dans la vue + retour
                 empty = LayoutView(timeout=120)
                 c = Container()
-                c.add_item(TextDisplay("# ➖ Retrait"))
+                c.add_item(TextDisplay("# <:supprimer:1495444051623809075> Retrait"))
                 c.add_item(Separator())
                 c.add_item(TextDisplay(
-                    f"-# ℹ️ <@{uid}> n'était **pas** dans la blacklist."
+                    f"-# <:info:1495443961144152094> <@{uid}> n'était **pas** dans la blacklist."
                 ))
                 c.add_item(Separator())
-                btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="↩️")
+                btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
                 btn_back.callback = back_to_main
                 c.add_item(ActionRow(btn_back))
                 empty.add_item(c)
                 await sel.response.edit_message(view=empty)
                 return
-            # Retour direct à la vue principale (l'entrée a disparu)
+
             entries = await get_blacklist(self.guild.id, include_expired=False)
             new_view = BlacklistView(
                 guild=self.guild, entries=entries,
@@ -350,12 +356,12 @@ class BlacklistView(LayoutView):
             placeholder="Sélectionner l'utilisateur à retirer",
             on_select=on_user_select, min_values=1, max_values=1,
         )
-        btn_cancel = Button(label="Annuler", style=ButtonStyle.secondary, emoji="↩️")
+        btn_cancel = Button(label="Annuler", style=ButtonStyle.secondary, emoji=EMOJI_ANNULER)
         btn_cancel.callback = back_to_main
 
         temp = LayoutView(timeout=120)
         c = Container()
-        c.add_item(TextDisplay("# ➖ Retirer de la blacklist"))
+        c.add_item(TextDisplay("# <:supprimer:1495444051623809075> Retirer de la blacklist"))
         c.add_item(TextDisplay("-# Sélectionne l'utilisateur à retirer."))
         c.add_item(Separator())
         c.add_item(ActionRow(select))
@@ -364,25 +370,10 @@ class BlacklistView(LayoutView):
         temp.add_item(c)
         await interaction.response.edit_message(view=temp)
 
-    async def _on_purge(self, interaction: Interaction):
-        await interaction.response.defer()
-        purged = await purge_expired_blacklist(self.guild.id)
-        if purged == 0:
-            await interaction.followup.send(
-                view=info_container("Aucune entrée expirée à purger."),
-                ephemeral=True,
-            )
-        else:
-            await interaction.followup.send(
-                view=success_container(f"**{purged}** entrée(s) expirée(s) supprimée(s)."),
-                ephemeral=True,
-            )
-        await self._reload(interaction)
 
-
-# ======================================================
-# ============ MODAL : ajout blacklist =================
-# ======================================================
+# ============================================================
+# 💻 Modal de sélection
+# ============================================================
 
 class _BlacklistAddModal(discord.ui.Modal):
     """Modal avec 2 champs : raison (optionnelle) + durée en jours (optionnelle)."""
@@ -392,7 +383,7 @@ class _BlacklistAddModal(discord.ui.Modal):
         self._on_submit = on_submit
         self.reason_input = discord.ui.TextInput(
             label="Raison (optionnel)",
-            placeholder="Ex : Triche signalée",
+            placeholder="Ex : Non respect du règlement",
             required=False,
             max_length=MAX_REASON_LENGTH,
             style=discord.TextStyle.paragraph,
@@ -416,7 +407,7 @@ class _BlacklistAddModal(discord.ui.Modal):
 
 
 # ======================================================
-# ========= COMPAT COMMANDE : BlacklistView ============
+# ⚒️ Commande
 # ======================================================
 
 class GiveawayBlacklistView:

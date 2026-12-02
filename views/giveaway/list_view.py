@@ -1,9 +1,7 @@
 """
-views/giveaway/list_view.py — Vue /giveaway list (Gold+).
-
-Affiche les giveaways actifs et les 10 derniers terminés, avec sélection
-interactive pour voir le détail d'un giveaway. Bouton rafraîchir.
+views/giveaway/list_view.py — Historique des derniers giveaways du serveur.
 """
+
 from __future__ import annotations
 
 import logging
@@ -12,9 +10,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import (
-    ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay,
-)
+from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay
 
 from utils.managers.giveaway_manager import (
     count_participants,
@@ -26,8 +22,22 @@ from utils.managers.giveaway_manager import (
 log = logging.getLogger(__name__)
 
 
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
+EMOJI_CURRENT = "<:time2:1559978943564619786>"
+EMOJI_ENDED = "<:annuler:1495444256754761979>"
+EMOJI_REFRESH = "<:recharger:1495444327629852703>"
+
+
+# ============================================================
+# ⛏️ Fonctions utilitaires
+# ============================================================
+
 def _end_time_label(end_time: datetime, ended: bool) -> str:
-    """Timestamp Discord relatif ou absolu selon état."""
+    """Timestamp Discord."""
+
     if end_time.tzinfo is None:
         end_time = end_time.replace(tzinfo=timezone.utc)
     ts = int(end_time.timestamp())
@@ -37,6 +47,10 @@ def _end_time_label(end_time: datetime, ended: bool) -> str:
 def _truncate(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n - 1] + "…"
 
+
+# ============================================================
+# 🧩 Interface principale
+# ============================================================
 
 class GiveawayListView(LayoutView):
     """Liste interactive des giveaways du serveur."""
@@ -74,12 +88,10 @@ class GiveawayListView(LayoutView):
     def _build(self):
         container = Container()
 
-        container.add_item(TextDisplay("# 📋 Giveaways du serveur"))
-        container.add_item(TextDisplay("-# ✨ Fonctionnalité Gold+"))
+        container.add_item(TextDisplay("# <:Stat:1547703142466982039> Historique des giveaways"))
         container.add_item(Separator())
 
-        # ── 🟢 Actifs ──────────────────────────────────────
-        container.add_item(TextDisplay(f"### 🟢 En cours ({len(self.active)})"))
+        container.add_item(TextDisplay(f"### <:time2:1559978943564619786> En cours ({len(self.active)}) :"))
         if not self.active:
             container.add_item(TextDisplay("-# *Aucun giveaway actif.*"))
         else:
@@ -87,7 +99,7 @@ class GiveawayListView(LayoutView):
             for g in self.active[:5]:
                 prize = _truncate(g["prize"], 30)
                 lines.append(
-                    f"-# • `{g['id']}` — **{prize}** — "
+                    f"-# ➥ `{g['id']}` — **{prize}** — "
                     f"Fin {_end_time_label(g['end_time'], False)}"
                 )
             if len(self.active) > 5:
@@ -103,11 +115,11 @@ class GiveawayListView(LayoutView):
                     description=_truncate(
                         f"Fin {_end_time_label(g['end_time'], False)}", 100,
                     ).replace("<t:", "").replace(":R>", "").replace(":f>", ""),
-                    emoji="🟢",
+                    emoji=EMOJI_CURRENT,
                     default=(g["id"] == self.selected_id),
                 ))
             sel_active = Select(
-                placeholder="🟢 Sélectionner un giveaway actif…",
+                placeholder="Sélectionner un giveaway actif…",
                 options=options,
             )
             sel_active.callback = self._on_active_select
@@ -115,8 +127,7 @@ class GiveawayListView(LayoutView):
 
         container.add_item(Separator())
 
-        # ── 🔴 Terminés ────────────────────────────────────
-        container.add_item(TextDisplay(f"### 🔴 Derniers terminés ({len(self.ended)})"))
+        container.add_item(TextDisplay(f"### <:annuler:1495444256754761979> Giveaways terminés ({len(self.ended)})"))
         if not self.ended:
             container.add_item(TextDisplay("-# *Aucun giveaway terminé.*"))
         else:
@@ -125,7 +136,7 @@ class GiveawayListView(LayoutView):
                 prize = _truncate(g["prize"], 30)
                 nb_win = len(g.get("winners") or [])
                 lines.append(
-                    f"-# • `{g['id']}` — **{prize}** — 🏆 {nb_win} gagnant(s)"
+                    f"-# ➥ `{g['id']}` — **{prize}** — 🏆 {nb_win} gagnant(s)"
                 )
             if len(self.ended) > 5:
                 lines.append(f"-# *...et {len(self.ended) - 5} autre(s)*")
@@ -139,11 +150,11 @@ class GiveawayListView(LayoutView):
                     label=_truncate(f"{g['id']} — {prize}", 100),
                     value=g["id"],
                     description=f"{nb_win} gagnant(s)",
-                    emoji="🔴",
+                    emoji=EMOJI_ENDED,
                     default=(g["id"] == self.selected_id),
                 ))
             sel_ended = Select(
-                placeholder="🔴 Sélectionner un giveaway terminé…",
+                placeholder="Sélectionner un giveaway terminé…",
                 options=options_ended,
             )
             sel_ended.callback = self._on_ended_select
@@ -151,13 +162,12 @@ class GiveawayListView(LayoutView):
 
         container.add_item(Separator())
 
-        # ── 🔍 Détail sélectionné ──────────────────────────
         if self.selected_data:
             g = self.selected_data
             ended = g["ended"]
-            container.add_item(TextDisplay("### 🔍 Détail"))
+            container.add_item(TextDisplay("### <:recherche:1515659396712104006> Détails"))
             lines = [
-                f"🆔 **ID :** `{g['id']}`",
+                f"\n🆔 **ID :** `{g['id']}`",
                 f"🏆 **Prix :** {g['prize']}",
                 f"👥 **Gagnants à tirer :** {g['winners_count']}",
                 f"👤 **Participants :** {self.selected_participants}",
@@ -186,17 +196,20 @@ class GiveawayListView(LayoutView):
             container.add_item(TextDisplay("\n".join(lines)))
             container.add_item(Separator())
 
-        # ── 🔄 Rafraîchir ──────────────────────────────────
-        btn_refresh = Button(label="Rafraîchir", style=ButtonStyle.secondary, emoji="🔄")
+
+        btn_refresh = Button(label="Rafraîchir", style=ButtonStyle.secondary, emoji=EMOJI_REFRESH)
         btn_refresh.callback = self._on_refresh
         container.add_item(ActionRow(btn_refresh))
 
         container.add_item(Separator())
-        container.add_item(TextDisplay("-# GuideOn Studio · ✨ Gold+"))
+        container.add_item(TextDisplay("-# GuideOn Studio"))
 
         self.add_item(container)
 
-    # ─── Callbacks ────────────────────────────────────────
+
+    # ============================================================
+    # 🛡️ Callbacks
+    # ============================================================
 
     async def _on_active_select(self, interaction: Interaction):
         gid = interaction.data["values"][0]
@@ -209,14 +222,15 @@ class GiveawayListView(LayoutView):
     async def _show_selected(self, interaction: Interaction, gid: str):
         await interaction.response.defer()
         data = await get_giveaway(gid)
+
         if data is None:
             from utils.container_universel import error_container
             await interaction.followup.send(
-                view=error_container("Giveaway **introuvable**."),
+                view=error_container("Le giveaway sélectionné est **introuvable**."),
                 ephemeral=True,
             )
             return
-        # Sécurité guild
+
         if data["guild_id"] != self.guild.id:
             from utils.container_universel import error_container
             await interaction.followup.send(
@@ -224,6 +238,7 @@ class GiveawayListView(LayoutView):
                 ephemeral=True,
             )
             return
+        
         nb = await count_participants(gid)
         new_view = GiveawayListView(
             guild=self.guild, active=self.active, ended=self.ended,
