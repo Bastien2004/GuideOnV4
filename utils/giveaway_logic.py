@@ -1,27 +1,7 @@
 """
 utils/giveaway_logic.py — Logique métier du système de giveaway.
-
-Créé le 2026-12-01 (audit giveaway). Regroupe ce qui était dupliqué entre
-la boucle de clôture (cogs/events/giveaway_listener.py), la vue de gestion
-(views/giveaway/manage_view.py) et l'API, avec des comportements différents
-selon le chemin (ex. "Terminer maintenant" n'annonçait rien). Toutes les
-actions passent désormais par ces fonctions :
-
-- check_eligibility() : blacklist + conditions (rôle requis/interdit,
-  invitations, ancienneté serveur, âge du compte Discord) ;
-- draw_winners() : tirage pondéré (participations bonus par rôle) avec
-  REVÉRIFICATION de chaque candidat au moment du tirage (audit n°1) ;
-- close_giveaway() : clôture unique et atomique (audit n°2), avec annonce
-  publique et DM dans tous les cas (audit n°4), annulation propre si le
-  serveur n'est plus accessible (audit n°10) ;
-- reroll() : remplacement partiel des gagnants, anciens gagnants exclus,
-  historique conservé (audit n°5) ;
-- join_giveaway()/leave_giveaway() : participation via le bouton ;
-- refresh_panel_now()/schedule_panel_refresh() : mise à jour du panneau,
-  regroupée pour ne pas dépasser les limites Discord (audit n°3) ;
-- adjust_end_time() : Prolonger / Réduire ;
-- log_action() : journalisation dans les logs de modération (audit n°13).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -51,20 +31,28 @@ from utils.managers.giveaway_manager import (
 
 log = logging.getLogger(__name__)
 
-GIVEAWAY_EMOJI = "🎉"
 
-# Délai de regroupement des mises à jour du panneau public (secondes).
+# ============================================================
+# ⚙️ Paramètres
+# ============================================================
+
 PANEL_REFRESH_DELAY = 10.0
-
-# Bornes de Prolonger / Réduire.
-MAX_TOTAL_DURATION = timedelta(days=365)   # fin au plus tard 1 an après la création
-MIN_REMAINING = timedelta(seconds=10)      # Réduire ne peut pas descendre en dessous
-
-# Tirage : générateur cryptographique (audit n°14).
+MAX_TOTAL_DURATION = timedelta(days=365)
+MIN_REMAINING = timedelta(seconds=10)
 _RNG = secrets.SystemRandom()
-
 _pending_refresh: dict[str, asyncio.Task] = {}
 
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
+GIVEAWAY_EMOJI = "<:giveaway:1495444416696156365>"
+
+
+# ============================================================
+# ⛏️ Fonctions utilitaires
+# ============================================================
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -77,9 +65,6 @@ def _aware(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def safe_mentions(user_ids) -> discord.AllowedMentions:
-    """Seuls les membres listés peuvent être notifiés. Jamais @everyone ni
-    les rôles (avant : AllowedMentions(users=True) laissait everyone=True et
-    roles=True par défaut — audit n°9)."""
     return discord.AllowedMentions(
         everyone=False, roles=False, replied_user=False,
         users=[discord.Object(id=u) for u in user_ids],
@@ -90,14 +75,13 @@ def safe_mentions(user_ids) -> discord.AllowedMentions:
 # ✅ Éligibilité
 # ======================================================
 
-async def check_eligibility(
-    member: discord.Member, giveaway: dict, guild: discord.Guild,
-    *, blacklisted_ids: Optional[set[int]] = None,
-) -> Optional[str]:
-    """None si le membre peut participer / gagner, sinon la raison du refus."""
+async def check_eligibility(member: discord.Member, giveaway: dict, guild: discord.Guild, *, blacklisted_ids: Optional[set[int]] = None) -> Optional[str]:
+    """Vérifie si un membre peut participer au giveaway avec raison si inéligible."""
+
     if blacklisted_ids is not None:
         if member.id in blacklisted_ids:
             return "Tu es **blacklist** du système de giveaway sur ce serveur."
+        
     elif await is_blacklisted(guild.id, member.id):
         return "Tu es **blacklist** du système de giveaway sur ce serveur."
 

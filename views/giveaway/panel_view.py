@@ -98,7 +98,7 @@ def build_giveaway_panel(giveaway_data: dict, guild: Optional[discord.Guild] = N
             f"👥 **Gagnants tirés :** {winners_count}\n"
             f"👤 **Participants :** {participants_count}\n"
             f"📅 **Fin :** <t:{end_ts}:R>\n"
-            f"🆔 **ID :** `{gid}`"
+            f"🆔 **ID :** `{gid}`\n"
             f"👑 **Organisateur** : <@{host_id}>"
         ))
 
