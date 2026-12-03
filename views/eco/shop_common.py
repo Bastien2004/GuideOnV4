@@ -1,6 +1,5 @@
 """
-views/eco/shop_common.py — Affichage commun des articles de la boutique
-(/eco shop, /eco articles, /eco inventaire).
+views/eco/shop_common.py — Affichage des articles de la boutique
 """
 
 from __future__ import annotations

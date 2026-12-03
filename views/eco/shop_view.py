@@ -192,17 +192,17 @@ class EcoShopView(BaseLayoutView):
         cfg = self.cfg
         c = self._frame(f"# {EMOJI_SHOP} Boutique du serveur")
 
-        stats = [f"🛒 **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente"]
+        stats = [f"🛒 **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente."]
         if self.best:
             item, sales = self.best
-            stats.append(f"🔥 Le plus vendu : {item_title(item)}")
-        stats.append(f"💰 Ton solde : **{money(self.balance, cfg)}**")
+            stats.append(f"🔥 Le plus vendu : {item_title(item)}.")
+        stats.append(f"💰 Ton solde : **{money(self.balance, cfg)}**.")
         
         c.add_item(TextDisplay(
             f"Échange tes **{safe_text(cfg['currency_name'])}** contre des **rôles**, des **objets** et des **boosts** !\n"
-            "Découvre la liste des articles en vente avec le menu ci-dessous.\n\n"
+            "Découvre la liste des **articles** en __vente__ avec le menu ci-dessous.\n\n"
             
-            + "\n".join(f"➤ {line}" for line in stats)
+            + "\n".join(f"➥ {line}" for line in stats)
         ))
         c.add_item(Separator())
 
@@ -233,7 +233,10 @@ class EcoShopView(BaseLayoutView):
             return
 
         problem = await purchase_problem(self.guild, self.member, item, self.balance, cfg)
-        c = self._frame(f"# {item_title(item)}\n-# {item_effect(item, self.guild)}")
+        c = self._frame(f"# {item_title(item)}")
+
+        c.add_item(Separator())
+        c.add_item({item_effect(item, self.guild)})
         if item.get("description"):
             c.add_item(TextDisplay(safe_text(item["description"])))
         lines = [f"💰 **Prix** : {money(item['price'], cfg)}"]
@@ -246,8 +249,7 @@ class EcoShopView(BaseLayoutView):
             if note:
                 lines.append(note)
         else:
-            lines.append(f"-# ➥ Ton solde : {money(self.balance, cfg)}")
-            lines.append(f"{EMOJI_ERREUR} {problem}")
+            lines.append(f"\n{EMOJI_ERREUR} {problem}")
         c.add_item(TextDisplay("\n".join(lines)))
         c.add_item(Separator())
 
@@ -346,7 +348,7 @@ class EcoShopView(BaseLayoutView):
                 self._show_message(
                     f"# {EMOJI_ERREUR} Achat remboursé",
                     "Je n'ai pas pu te donner le **rôle** : tu as été **remboursé**.\n"
-                    f"-# ➥ Solde : {money(self.balance, self.cfg)} · préviens un administrateur.",
+                    f"-# ➥ Solde : {money(self.balance, self.cfg)}.",
                 )
                 await self._update(interaction)
                 return
