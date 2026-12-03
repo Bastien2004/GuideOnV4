@@ -10,7 +10,7 @@ from typing import Optional
 import discord
 
 from utils.managers.eco_manager import money
-from utils.managers.eco_shop_manager import TYPE_LABELS, format_item_duration
+from utils.managers.eco_shop_manager import BOOST_TARGETS, TYPE_LABELS, format_item_duration
 
 
 def safe_text(text: Optional[str]) -> str:
@@ -41,8 +41,14 @@ def item_effect(item: dict, guild: Optional[discord.Guild]) -> str:
     if t == "temp_role":
         return f"{emoji} Rôle {role_text(guild, item.get('role_id'))} pendant **{format_item_duration(item.get('duration_seconds'))}**"
     if t == "boost":
-        return f"{emoji} Daily **x{item.get('multiplier') or '?'}** pendant **{format_item_duration(item.get('duration_seconds'))}**"
+        return f"{emoji} {boost_label(item.get('boost_target'))} **x{item.get('multiplier') or '?'}** pendant **{format_item_duration(item.get('duration_seconds'))}**"
     return f"{emoji} Objet {'utilisable' if item.get('usable') else 'de collection'}"
+
+
+def boost_label(target: Optional[str]) -> str:
+    """'Boost Daily', 'Boost EXP'…"""
+    label = BOOST_TARGETS.get(target or "daily", (target or "?",))[0]
+    return f"Boost {label}"
 
 
 def item_conditions(item: dict) -> list[str]:

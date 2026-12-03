@@ -27,6 +27,7 @@ import discord
 from discord.ext import commands
 
 from utils.managers.exp_manager import add_exp, load_exp_config, tier_name_for_level
+from utils.managers.eco_shop_manager import exp_boost_multiplier
 from views.exp.levelup_view import build_levelup_view
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,15 @@ class ExpListener(commands.Cog):
     # ----------------------------------------------------
     # Vérification rôle boost
     # ----------------------------------------------------
+    @staticmethod
+    async def _shop_boost(guild_id: int, user_id: int) -> int:
+        """Boost d'EXP acheté dans la boutique économie (x1 si aucun ; jamais bloquant)."""
+        try:
+            return await exp_boost_multiplier(guild_id, user_id)
+        except Exception:
+            log.exception("[EXP] Lecture du boost boutique échouée (guild=%s, user=%s)", guild_id, user_id)
+            return 1
+
     def _has_boost_role(self, member: discord.Member, boost_role_id: int | None) -> bool:
         if not boost_role_id:
             return False
@@ -117,7 +127,7 @@ class ExpListener(commands.Cog):
         if not self._can_gain_exp(guild_id, user_id):
             return
 
-        base_exp = config.get("exp_per_message", 10)
+        base_exp = config.get("exp_per_message", 10) * await self._shop_boost(guild_id, user_id)
         boost_role_id = config.get("boost_role_id")
         boost_percent = config.get("boost_percent", 0)
         has_boost = self._has_boost_role(message.author, boost_role_id)
@@ -171,7 +181,7 @@ class ExpListener(commands.Cog):
             boost_role_id = config.get("boost_role_id")
             boost_percent = config.get("boost_percent", 0)
             has_boost = self._has_boost_role(member, boost_role_id)
-            gained = elapsed_minutes * exp_per_minute
+            gained = elapsed_minutes * exp_per_minute * await self._shop_boost(guild_id, user_id)
 
             try:
                 result = await add_exp(

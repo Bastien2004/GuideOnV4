@@ -16,7 +16,7 @@ from utils.track_commande import tracker_commande
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 from utils.perm_admin import check_admin
-from views.eco.articles_view import create_articles_view
+from views.eco.articles_view import create_articles_view, remember_view
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +53,9 @@ async def eco_articles(interaction: discord.Interaction) -> None:
 
     try:
         view = await create_articles_view(interaction.guild, interaction.user.id, interaction.client)
-        await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        message = await interaction.followup.send(view=view, ephemeral=True, wait=True,
+                                                  allowed_mentions=discord.AllowedMentions.none())
+        remember_view(message, view)
     except Exception:
         log.exception("[ECO_ARTICLES] Ouverture de l'interface échouée (guild=%s)", interaction.guild.id)
         await interaction.followup.send(view=error_container("Impossible d'ouvrir la gestion de la **boutique**."), ephemeral=True)

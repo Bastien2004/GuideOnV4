@@ -23,7 +23,7 @@ from utils.managers.eco_manager import EcoError, load_eco_config
 from utils.managers.eco_shop_manager import get_inventory, select_emoji, use_item
 
 from views._components.base_view import BaseLayoutView
-from views.eco.shop_common import item_title
+from views.eco.shop_common import boost_label, item_title
 
 log = logging.getLogger(__name__)
 
@@ -79,8 +79,8 @@ async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, v
 
     boosts = [p for p in purchases if p["item_type"] == "boost"]
     if boosts:
-        sections.append("### 🚀 Boost actif\n" + "\n".join(
-            f"Daily **x{p['multiplier']}** · fin <t:{_ts(p['expires_at'])}:R>" for p in boosts
+        sections.append("### 🚀 Boosts actifs\n" + "\n".join(
+            f"{boost_label(p.get('boost_target'))} **x{p['multiplier']}** · fin <t:{_ts(p['expires_at'])}:R>" for p in boosts
         ))
 
     container.add_item(TextDisplay("\n\n".join(sections)))

@@ -18,6 +18,7 @@ l'exemplaire.
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
@@ -57,7 +58,14 @@ TYPE_LABELS = {
     "role": ("Rôle", "🎭"),
     "temp_role": ("Rôle temporaire", "⏳"),
     "item": ("Objet", "📦"),
-    "boost": ("Boost du daily", "🚀"),
+    "boost": ("Boost", "🚀"),
+}
+
+# Cibles d'un boost : clé → (libellé, emoji, explication). Ajouter une cible
+# ici (+ l'appliquer là où le gain est calculé) suffit, sans migration.
+BOOST_TARGETS = {
+    "daily": ("Daily", "🎁", "montant du /eco daily"),
+    "exp": ("EXP", "✨", "gains d'EXP (messages et vocal)"),
 }
 
 
@@ -201,6 +209,8 @@ def item_problem(item: dict) -> Optional[str]:
         return "Choisis la **durée** de l'article."
     if item["type"] == "boost" and item.get("multiplier") not in MULTIPLIERS:
         return "Choisis le **multiplicateur** du boost."
+    if item["type"] == "boost" and item.get("boost_target") not in BOOST_TARGETS:
+        return "Choisis ce que **booste** l'article (daily ou EXP)."
     return None
 
 
@@ -246,6 +256,8 @@ async def create_item(
     description: Optional[str] = None,
     emoji: Optional[str] = None,
     duration_seconds: Optional[int] = None,
+    role_id: Optional[int] = None,
+    boost_target: Optional[str] = None,
 ) -> dict:
     """Crée un article MASQUÉ (à publier une fois complet). Valeurs déjà validées."""
     item_type = EcoShopItemType(type_)
@@ -264,6 +276,8 @@ async def create_item(
                 guild_id=guild_id, type=item_type, name=name, price=price,
                 description=description, emoji=emoji, duration_seconds=duration_seconds,
                 multiplier=2 if item_type == EcoShopItemType.BOOST else None,
+                boost_target=(boost_target or "daily") if item_type == EcoShopItemType.BOOST else "daily",
+                role_id=role_id if item_type in (EcoShopItemType.ROLE, EcoShopItemType.TEMP_ROLE) else None,
                 usable=item_type == EcoShopItemType.ITEM,
                 enabled=False,
             )
@@ -273,7 +287,7 @@ async def create_item(
 
 
 _EDITABLE = {
-    "name", "description", "emoji", "price", "role_id", "duration_seconds", "multiplier",
+    "name", "description", "emoji", "price", "role_id", "duration_seconds", "multiplier", "boost_target",
     "usable", "stock", "per_member_limit", "required_role_id", "enabled",
 }
 
@@ -335,13 +349,14 @@ async def count_member_purchases(session, item_id: int, user_id: int) -> int:
     ).scalar_one()
 
 
-async def _active_boost(session, guild_id: int, user_id: int, now: datetime) -> Optional[EcoPurchase]:
+async def _active_boost(session, guild_id: int, user_id: int, now: datetime, target: str) -> Optional[EcoPurchase]:
     return (
         await session.execute(
             select(EcoPurchase).where(
                 EcoPurchase.guild_id == guild_id,
                 EcoPurchase.user_id == user_id,
                 EcoPurchase.item_type == EcoShopItemType.BOOST,
+                EcoPurchase.boost_target == target,
                 EcoPurchase.ended_at.is_(None),
                 EcoPurchase.expires_at > now,
             ).limit(1)
@@ -364,10 +379,11 @@ async def _purchase_problem(session, item: dict, user_id: int, roles: set[int], 
         if already >= item["per_member_limit"]:
             return f"Tu as atteint la **limite** de {item['per_member_limit']} achat(s) pour cet article."
     if item["type"] == "boost":
-        active = await _active_boost(session, item["guild_id"], user_id, now)
+        active = await _active_boost(session, item["guild_id"], user_id, now, item.get("boost_target") or "daily")
         if active is not None:
             ts = int(_as_aware_utc(active.expires_at).timestamp())
-            return f"Tu as déjà un **boost actif** (fin <t:{ts}:R>)."
+            label = BOOST_TARGETS.get(active.boost_target, (active.boost_target,))[0]
+            return f"Tu as déjà un **boost {label}** actif (fin <t:{ts}:R>)."
     return None
 
 
@@ -421,6 +437,7 @@ async def purchase(guild_id: int, user_id: int, item_id: int, *, member_role_ids
                 item_name=item.name, item_emoji=item.emoji, price=item.price,
                 role_id=item.role_id if item.type in (EcoShopItemType.ROLE, EcoShopItemType.TEMP_ROLE) else None,
                 multiplier=item.multiplier if item.type == EcoShopItemType.BOOST else None,
+                boost_target=item.boost_target if item.type == EcoShopItemType.BOOST else "daily",
                 usable=bool(item.usable) if item.type == EcoShopItemType.ITEM else False,
                 expires_at=expires_at,
             )
@@ -431,7 +448,9 @@ async def purchase(guild_id: int, user_id: int, item_id: int, *, member_role_ids
                 reason=f"Achat : {item.name}",
             )
             await session.flush()
-            return PurchaseResult(row.to_dict(), item.to_dict(), old_balance, account.balance)
+            result = PurchaseResult(row.to_dict(), item.to_dict(), old_balance, account.balance)
+    forget_exp_boost(guild_id, user_id)
+    return result
 
 
 async def refund_purchase(guild_id: int, purchase_id: int, *, reason: str) -> Optional[int]:
@@ -461,7 +480,9 @@ async def refund_purchase(guild_id: int, purchase_id: int, *, reason: str) -> Op
                 amount=row.price, balance_after=account.balance, actor_id=None,
                 reason=f"Remboursement : {row.item_name} ({reason})",
             )
-            return account.balance
+            new_balance, user_id = account.balance, row.user_id
+    forget_exp_boost(guild_id, user_id)
+    return new_balance
 
 
 # ============================================================
@@ -509,10 +530,42 @@ async def use_item(guild_id: int, user_id: int, purchase_id: int) -> dict:
             return row.to_dict()
 
 
-async def active_boost_multiplier(session, guild_id: int, user_id: int) -> int:
-    """Multiplicateur du daily en cours (1 si aucun boost). Utilisé par claim_daily."""
-    boost = await _active_boost(session, guild_id, user_id, _utcnow())
+async def active_boost_multiplier(session, guild_id: int, user_id: int, target: str = "daily") -> int:
+    """Multiplicateur en cours pour cette cible (1 si aucun boost). Utilisé par claim_daily."""
+    boost = await _active_boost(session, guild_id, user_id, _utcnow(), target)
     return boost.multiplier if boost is not None and boost.multiplier else 1
+
+
+# Cache du boost d'EXP : l'EXP est gagnée à chaque message, on évite une
+# requête à chaque fois. (guild, membre) → (multiplicateur, valable jusqu'à
+# [time.monotonic]). Valable 60 s maximum, et jamais au-delà de la fin du
+# boost. Vidé à l'achat, au remboursement et au départ du membre.
+EXP_BOOST_CACHE_SECONDS = 60
+_exp_boost_cache: dict[tuple[int, int], tuple[int, float]] = {}
+
+
+def forget_exp_boost(guild_id: int, user_id: int) -> None:
+    _exp_boost_cache.pop((guild_id, user_id), None)
+
+
+async def exp_boost_multiplier(guild_id: int, user_id: int) -> int:
+    """Multiplicateur des gains d'EXP (1 si aucun boost d'EXP actif)."""
+    key = (guild_id, user_id)
+    cached = _exp_boost_cache.get(key)
+    mono = time.monotonic()
+    if cached is not None and cached[1] > mono:
+        return cached[0]
+    now = _utcnow()
+    async with get_session() as session:
+        boost = await _active_boost(session, guild_id, user_id, now, "exp")
+    mult = boost.multiplier if boost is not None and boost.multiplier else 1
+    ttl = EXP_BOOST_CACHE_SECONDS
+    if boost is not None:
+        ttl = min(ttl, max(0.0, (_as_aware_utc(boost.expires_at) - now).total_seconds()))
+    if len(_exp_boost_cache) > 10_000:
+        _exp_boost_cache.clear()
+    _exp_boost_cache[key] = (mult, mono + ttl)
+    return mult
 
 
 # ============================================================
@@ -572,6 +625,7 @@ async def clear_member_purchases(guild_id: int, user_id: int) -> int:
             ).scalars().all()
             for row in rows:
                 row.ended_at, row.end_reason = now, "left"
+    forget_exp_boost(guild_id, user_id)
     return len(rows)
 
 

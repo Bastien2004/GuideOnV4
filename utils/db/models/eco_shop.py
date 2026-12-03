@@ -11,8 +11,10 @@ Deux tables, scopées par guild_id (une boutique différente par serveur) :
     * item       : objet rangé dans /eco inventaire. `usable` = True →
                    bouton « Utiliser » qui prévient le staff (salon des
                    logs économie) ; sinon simple objet de collection ;
-    * boost      : multiplie le /eco daily par `multiplier` pendant
-                   `duration_seconds`.
+    * boost      : multiplie par `multiplier`, pendant `duration_seconds`,
+                   ce que vise `boost_target` : "daily" (montant du
+                   /eco daily) ou "exp" (gains d'EXP messages + vocal).
+                   D'autres cibles pourront s'ajouter sans migration.
   Options : emoji, description, stock (None = illimité, sinon exemplaires
   RESTANTS), limite d'achats par membre, rôle requis, visible/masqué.
 
@@ -68,8 +70,9 @@ class EcoShopItem(Base, TimestampMixin):
     role_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # temp_role / boost : durée de l'effet.
     duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # boost : multiplicateur du daily (2 à 5).
+    # boost : multiplicateur (2 à 5) et cible ("daily" / "exp").
     multiplier: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    boost_target: Mapped[str] = mapped_column(String(16), default="daily", nullable=False, server_default="daily")
     # item : True = « Utiliser » prévient le staff ; False = objet de collection.
     usable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
 
@@ -98,6 +101,7 @@ class EcoShopItem(Base, TimestampMixin):
             "role_id": self.role_id,
             "duration_seconds": self.duration_seconds,
             "multiplier": self.multiplier,
+            "boost_target": self.boost_target,
             "usable": self.usable,
             "stock": self.stock,
             "per_member_limit": self.per_member_limit,
@@ -128,6 +132,7 @@ class EcoPurchase(Base, TimestampMixin):
     price: Mapped[int] = mapped_column(BigInteger, nullable=False)
     role_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     multiplier: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    boost_target: Mapped[str] = mapped_column(String(16), default="daily", nullable=False, server_default="daily")
     usable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
 
     # temp_role / boost : fin de l'effet.
@@ -156,6 +161,7 @@ class EcoPurchase(Base, TimestampMixin):
             "price": self.price,
             "role_id": self.role_id,
             "multiplier": self.multiplier,
+            "boost_target": self.boost_target,
             "usable": self.usable,
             "expires_at": self.expires_at,
             "ended_at": self.ended_at,

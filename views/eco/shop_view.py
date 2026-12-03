@@ -34,7 +34,7 @@ from utils.managers.eco_shop_manager import (
 )
 
 from views._components.base_view import BaseLayoutView
-from views.eco.shop_common import item_conditions, item_effect, item_title, safe_text, shop_line
+from views.eco.shop_common import boost_label, item_conditions, item_effect, item_title, safe_text, shop_line
 
 log = logging.getLogger(__name__)
 
@@ -83,9 +83,9 @@ class EcoShopView(BaseLayoutView):
             SelectOption(
                 label=i["name"][:100],
                 value=str(i["id"]),
-                description=f"{money(i['price'], self.cfg)} · {TYPE_LABELS[i['type']][0]}"[:100]
+                description=f"{money(i['price'], self.cfg)} · {(boost_label(i.get('boost_target')) if i['type'] == 'boost' else TYPE_LABELS[i['type']][0])}"[:100]
                 if not self.cfg["currency_symbol"].startswith("<")
-                else f"{i['price']:,} {self.cfg['currency_name']} · {TYPE_LABELS[i['type']][0]}".replace(",", " ")[:100],
+                else f"{i['price']:,} {self.cfg['currency_name']} · {(boost_label(i.get('boost_target')) if i['type'] == 'boost' else TYPE_LABELS[i['type']][0])}".replace(",", " ")[:100],
                 emoji=select_emoji(i.get("emoji")),
             )
             for i in self.items[:25]
@@ -123,15 +123,26 @@ class EcoShopView(BaseLayoutView):
                 pass
 
 
-def _sellable(guild: discord.Guild, item: dict) -> bool:
-    """Un article dont le rôle a été supprimé n'apparaît plus dans la boutique."""
+def _sellable(guild: discord.Guild, item: dict, exp_enabled: bool) -> bool:
+    """Retire du catalogue ce qui ne peut pas fonctionner : rôle supprimé, boost d'EXP sans système d'EXP."""
     if item["type"] in ("role", "temp_role"):
         return item.get("role_id") is not None and guild.get_role(item["role_id"]) is not None
+    if item["type"] == "boost" and item.get("boost_target") == "exp":
+        return exp_enabled
     return True
 
 
+async def _exp_enabled(guild_id: int) -> bool:
+    from utils.managers.exp_manager import load_exp_config
+    try:
+        return bool((await load_exp_config(guild_id)).get("enabled", False))
+    except Exception:
+        return False
+
+
 async def build_shop_view(guild: discord.Guild) -> Optional[EcoShopView]:
-    items = [i for i in await list_items(guild.id, enabled_only=True) if _sellable(guild, i)]
+    exp_on = await _exp_enabled(guild.id)
+    items = [i for i in await list_items(guild.id, enabled_only=True) if _sellable(guild, i, exp_on)]
     if not items:
         return None
     cfg = await load_eco_config(guild.id)
@@ -158,6 +169,8 @@ async def build_purchase_confirm(interaction: Interaction, item_id: int) -> Layo
             log.warning("[ECO_SHOP] Article %s : rôle invendable (%s)", item_id, problem)
             return error_container("Cet article est **temporairement indisponible** (rôle mal configuré).\n"
                                    "-# Préviens un administrateur.")
+    if item["type"] == "boost" and item.get("boost_target") == "exp" and not await _exp_enabled(guild.id):
+        return error_container("Le système d'**EXP** est désactivé sur ce serveur : ce boost ne rapporterait rien.")
     problem = await check_purchase(guild.id, member.id, item, member_role_ids=[r.id for r in getattr(member, "roles", [])])
     if problem:
         return error_container(problem)
@@ -174,6 +187,8 @@ def _boost_note(item: dict, last_daily_at) -> Optional[str]:
     """Boost : prévient si le boost se terminerait avant le prochain /eco daily (il ne servirait à rien)."""
     if item["type"] != "boost" or not item.get("duration_seconds"):
         return None
+    if item.get("boost_target") == "exp":
+        return "💡 Tes gains d'**EXP** (messages et vocal) seront multipliés dès l'achat."
     now = datetime.now(timezone.utc)
     boost_end = now + timedelta(seconds=item["duration_seconds"])
     next_daily = _as_aware_utc(last_daily_at) + DAILY_COOLDOWN if last_daily_at else now
@@ -283,7 +298,8 @@ class EcoShopConfirmView(BaseLayoutView):
         elif p["item_type"] == "temp_role":
             lines.append(f"⏳ Le rôle <@&{p['role_id']}> t'a été donné jusqu'à <t:{int(p['expires_at'].timestamp())}:f>.")
         elif p["item_type"] == "boost":
-            lines.append(f"🚀 Ton /eco daily est multiplié par **{p['multiplier']}** jusqu'à "
+            what = "Tes gains d'EXP sont multipliés" if p.get("boost_target") == "exp" else "Ton /eco daily est multiplié"
+            lines.append(f"🚀 {what} par **{p['multiplier']}** jusqu'à "
                          f"<t:{int(p['expires_at'].timestamp())}:f>.")
         else:
             lines.append("📦 L'objet est rangé dans ton **/eco inventaire**"
