@@ -37,6 +37,8 @@ _TYPE_LABELS = {
     "admin_add": ("Ajout admin", "<:plus:1495444111505752154>"),
     "admin_remove": ("Retrait admin", "<:moins:1508532114465882285>"),
     "member_left": ("Départ du serveur", "🚪"),
+    "transfer_out": ("Don envoyé", "💸"),
+    "transfer_in": ("Don reçu", "💰"),
 }
 
 
@@ -48,7 +50,12 @@ def _format_history_line(entry: dict, cfg: dict) -> str:
     label, emoji = _TYPE_LABELS.get(entry["type"], (entry["type"], "•"))
     amount = entry["amount"]
     sign = "+" if amount >= 0 else ""
-    actor = f" · par <@{entry['actor_id']}>" if entry.get("actor_id") else ""
+    if entry["type"] == "transfer_out" and entry.get("counterparty_id"):
+        actor = f" · à <@{entry['counterparty_id']}>"
+    elif entry["type"] == "transfer_in" and entry.get("counterparty_id"):
+        actor = f" · de <@{entry['counterparty_id']}>"
+    else:
+        actor = f" · par <@{entry['actor_id']}>" if entry.get("actor_id") else ""
     reason = ""
     if entry.get("reason") and entry["type"] != "member_left":
         reason = f" — {discord.utils.escape_markdown(entry['reason'])}"

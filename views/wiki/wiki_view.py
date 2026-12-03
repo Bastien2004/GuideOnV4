@@ -171,6 +171,7 @@ CATEGORIES: dict[str, dict] = {
                 ("eco daily",            "🎁 Récompense quotidienne"),
                 ("eco gestion",          "🛠️ Ajuste le solde d'un membre"),
                 ("eco leaderboard",      "🏆 Affiche le classement d'argent du serveur"),
+                ("eco pay",              "💸 Fais un don d'argent à un membre"),
             ],
         },
     "rappel": {

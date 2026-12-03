@@ -39,10 +39,10 @@ EMOJI_SUPP = "<:supprimer:1495444051623809075>"
 # 📑 Fonctions (UI)
 # ============================================================
 
-def _state_btn(active: bool) -> Button:
-    """Gestion bouton d'état : affiche l'état ACTUEL (Visible / Masqué)."""
+def _state_btn(active: bool, on: str = "Visible", off: str = "Masqué") -> Button:
+    """Gestion bouton d'état : affiche l'état ACTUEL (Visible / Masqué, Activé / Désactivé)."""
     return Button(
-        label="Visible" if active else "Masqué",
+        label=on if active else off,
         style=ButtonStyle.success if active else ButtonStyle.danger,
         emoji="<:valider:1495444292867723284>" if active else "<:annuler:1495444256754761979>",
     )
@@ -101,12 +101,24 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     ))
     container.add_item(Separator())
 
+    # 💸 Dons entre membres
+    btn_pay = _state_btn(cfg.get("pay_enabled", True), on="Activés", off="Désactivés")
+    btn_pay.callback = _cb_toggle_pay(guild_id, bot, author_id)
+    container.add_item(Section(
+        TextDisplay(
+            "**💸 Dons entre membres** :\n"
+            "-# ➥ Autorise ou bloque le /eco pay."
+        ),
+        accessory=btn_pay,
+    ))
+    container.add_item(Separator())
+
     # 📜 Salon des logs
     channel_id = cfg.get("log_channel_id")
     channel_display = f"<#{channel_id}>" if channel_id else "`Non configuré`"
     label = TextDisplay(
         f"**📜 Salon des logs** : {channel_display}\n"
-        "-# ➥ Ajouts et retraits d'argent, départs de membres, configuration."
+        "-# ➥ Ajouts et retraits d'argent, dons, départs de membres, configuration."
     )
     if channel_id:
         btn_clear = Button(style=ButtonStyle.danger, emoji=EMOJI_SUPP)
@@ -180,6 +192,22 @@ def _cb_toggle_leaderboard(guild_id, bot, author_id):
         await log_config_change(
             interaction.guild, interaction.user.id,
             f"**Classement** : {'masqué' if current else 'visible'}",
+        )
+    return cb
+
+
+def _cb_toggle_pay(guild_id, bot, author_id):
+    """Active / désactive les dons entre membres (/eco pay)."""
+    check = _guard(author_id)
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        current = (await load_eco_config(guild_id)).get("pay_enabled", True)
+        await save_eco_config(guild_id, {"pay_enabled": not current})
+        await _rerender(interaction, guild_id, bot, author_id)
+        await log_config_change(
+            interaction.guild, interaction.user.id,
+            f"**Dons entre membres** : {'désactivés' if current else 'activés'}",
         )
     return cb
 

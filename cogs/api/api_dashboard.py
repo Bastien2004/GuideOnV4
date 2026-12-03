@@ -666,6 +666,7 @@ class EcoUpdate(_Body):
     currency_name: str | None = None      # validé par eco_mgr.normalize_currency_name
     currency_symbol: str | None = None    # validé par eco_mgr.normalize_currency_symbol
     log_channel_id: Snowflake | None = None  # null = logs économie désactivés
+    pay_enabled: bool | None = None          # /eco pay
 
 
 @router.get("/guilds/{guild_id}/eco")
@@ -678,7 +679,7 @@ async def eco_get(ctx: GuildCtx = Depends(guild_access("eco_config"))):
 @_on_bot_loop
 async def eco_update(payload: EcoUpdate, ctx: GuildCtx = Depends(guild_access("eco_config"))):
     data = _changes(payload)
-    for key in ("daily_amount", "leaderboard_enabled", "currency_name", "currency_symbol"):
+    for key in ("daily_amount", "leaderboard_enabled", "currency_name", "currency_symbol", "pay_enabled"):
         if key in data and data[key] is None:
             raise _fail(422, f"{key} ne peut pas être null.")
     try:

@@ -60,7 +60,7 @@ class InviteLeaderboardView(PaginatedView):
         lines: list[str] = []
         for rank, user_id, stats in page_items:
             member = self.guild.get_member(user_id)
-            display = member.mention if member else f"`utilisateur {user_id}`"
+            display = f"{member.mention} (`{user_id}`)" if member else f"`utilisateur {user_id}`"
             prefix = MEDALS.get(rank, f"**#{rank}**")
             lines.append(
                 f"{prefix} {display} — **{stats['total']}** "

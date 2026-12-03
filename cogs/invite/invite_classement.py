@@ -63,7 +63,8 @@ async def invite_classement(interaction: discord.Interaction) -> None:
             entries, guild=interaction.guild, owner_id=interaction.user.id, per_page=10,
             disabled_notice=not enabled,
         )
-        await interaction.followup.send(view=view)
+        # Message public : les mentions s'affichent mais ne notifient personne.
+        await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:
         log.exception("[INVITE CLASSEMENT] Affichage du classement échoué (guild=%s)", interaction.guild.id)

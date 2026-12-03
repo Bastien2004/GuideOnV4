@@ -33,6 +33,7 @@ from utils.db.models.eco import (
     DEFAULT_CURRENCY_SYMBOL,
     DEFAULT_DAILY_AMOUNT,
     DEFAULT_LEADERBOARD_ENABLED,
+    DEFAULT_PAY_ENABLED,
     EcoAccount,
     EcoConfig,
     EcoTransactionLog,
@@ -44,6 +45,8 @@ DAILY_COOLDOWN = timedelta(hours=24)
 
 MAX_DAILY_AMOUNT = 1_000_000
 MAX_GESTION_AMOUNT = 1_000_000_000
+MAX_PAY_AMOUNT = 1_000_000_000
+PAY_MESSAGE_MAX = 200
 
 CURRENCY_NAME_MAX = 32
 CURRENCY_SYMBOL_TEXT_MAX = 10
@@ -72,6 +75,20 @@ class EcoMutationResult:
     old_balance: int
     new_balance: int
     amount_applied: int  # delta réellement appliqué (peut différer du montant demandé, cf. clamp à 0)
+
+
+@dataclass
+class EcoTransferResult:
+    """Résultat d'un don /eco pay."""
+
+    guild_id: int
+    sender_id: int
+    receiver_id: int
+    amount: int
+    sender_old: int
+    sender_new: int
+    receiver_old: int
+    receiver_new: int
 
 
 def _utcnow() -> datetime:
@@ -218,6 +235,7 @@ DEFAULT_CONFIG: dict = {
     "currency_name": DEFAULT_CURRENCY_NAME,
     "currency_symbol": DEFAULT_CURRENCY_SYMBOL,
     "log_channel_id": None,
+    "pay_enabled": DEFAULT_PAY_ENABLED,
 }
 
 _config_cache: dict[int, tuple[dict, float]] = {}
@@ -362,6 +380,7 @@ def _log_transaction(
     balance_after: int,
     actor_id: Optional[int],
     reason: Optional[str],
+    counterparty_id: Optional[int] = None,
 ) -> None:
     session.add(
         EcoTransactionLog(
@@ -372,6 +391,7 @@ def _log_transaction(
             balance_after=balance_after,
             actor_id=actor_id,
             reason=reason,
+            counterparty_id=counterparty_id,
         )
     )
 
@@ -485,6 +505,75 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
             )
 
     return EcoMutationResult(guild_id, user_id, old_balance, new_balance, daily_amount)
+
+
+# ============================================================
+# 💸 Dons entre membres (/eco pay)
+# ============================================================
+
+async def transfer(
+    guild_id: int,
+    sender_id: int,
+    receiver_id: int,
+    amount: int,
+    *,
+    message: Optional[str] = None,
+) -> EcoTransferResult:
+    """/eco pay : l'envoyeur donne `amount` au receveur, de façon atomique.
+
+    - Les DEUX comptes sont verrouillés en base, toujours dans l'ordre
+      croissant des user_id (deux dons croisés A→B et B→A ne peuvent pas
+      s'interbloquer).
+    - Le solde de l'envoyeur est revérifié SOUS verrou : pas de solde
+      négatif possible, même avec des clics simultanés.
+    - Deux lignes d'historique : TRANSFER_OUT (envoyeur, montant négatif)
+      et TRANSFER_IN (receveur), chacune avec l'autre membre en
+      counterparty_id. `message` est enregistré comme raison.
+    - Les vérifications « dons activés » et « receveur toujours membre »
+      sont faites par l'appelant (elles dépendent de Discord / config).
+    """
+    amount = int(amount)
+    if amount <= 0:
+        raise EcoError("Le montant doit être **strictement positif**.")
+    if amount > MAX_PAY_AMOUNT:
+        raise EcoError("Ce montant est **trop élevé**.")
+    if sender_id == receiver_id:
+        raise EcoError("Tu ne peux pas te faire un **don à toi-même**.")
+    message = (message or "").strip()[:PAY_MESSAGE_MAX] or None
+
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            first, second = sorted((sender_id, receiver_id))
+            rows = {
+                first: await _locked_account(session, guild_id, first, create=(first == receiver_id)),
+                second: await _locked_account(session, guild_id, second, create=(second == receiver_id)),
+            }
+            sender, receiver = rows[sender_id], rows[receiver_id]
+
+            sender_old = sender.balance if sender is not None else 0
+            if sender is None or sender_old < amount:
+                raise EcoError("Ton **solde** est insuffisant pour ce don.")
+
+            receiver_old = receiver.balance
+            sender.balance = sender_old - amount
+            receiver.balance = receiver_old + amount
+
+            _log_transaction(
+                session, guild_id=guild_id, user_id=sender_id, type_=EcoTransactionType.TRANSFER_OUT,
+                amount=-amount, balance_after=sender.balance, actor_id=sender_id, reason=message,
+                counterparty_id=receiver_id,
+            )
+            _log_transaction(
+                session, guild_id=guild_id, user_id=receiver_id, type_=EcoTransactionType.TRANSFER_IN,
+                amount=amount, balance_after=receiver.balance, actor_id=sender_id, reason=message,
+                counterparty_id=sender_id,
+            )
+            result = EcoTransferResult(
+                guild_id, sender_id, receiver_id, amount,
+                sender_old, sender.balance, receiver_old, receiver.balance,
+            )
+
+    return result
 
 
 # ============================================================

@@ -54,7 +54,7 @@ class ExpLeaderboardView(PaginatedView):
         lines: list[str] = []
         for rank, user_id, total_exp in page_items:
             member = self.guild.get_member(user_id)
-            display = f"**{member.display_name}**" if member else f"`utilisateur {user_id}`"
+            display = f"**{member.display_name}** (`{user_id}`)" if member else f"`utilisateur {user_id}`"
             stats = level_progress(total_exp)
             prefix = MEDALS.get(rank, f"**#{rank}**")
             lines.append(

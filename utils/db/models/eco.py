@@ -48,6 +48,7 @@ DEFAULT_DAILY_AMOUNT = 200
 DEFAULT_LEADERBOARD_ENABLED = True
 DEFAULT_CURRENCY_NAME = "Dollars"
 DEFAULT_CURRENCY_SYMBOL = "$"
+DEFAULT_PAY_ENABLED = True
 
 
 class EcoTransactionType(str, enum.Enum):
@@ -63,6 +64,8 @@ class EcoTransactionType(str, enum.Enum):
     ADMIN_ADD = "admin_add"
     ADMIN_REMOVE = "admin_remove"
     MEMBER_LEFT = "member_left"  # départ du serveur : solde remis à 0
+    TRANSFER_OUT = "transfer_out"  # /eco pay : don envoyé (amount < 0)
+    TRANSFER_IN = "transfer_in"    # /eco pay : don reçu (amount > 0)
 
 
 class EcoConfig(Base, TimestampMixin):
@@ -103,9 +106,14 @@ class EcoConfig(Base, TimestampMixin):
         server_default=DEFAULT_CURRENCY_SYMBOL,
     )
 
-    # Salon des logs économie (ajouts/retraits admin, départs, config).
+    # Salon des logs économie (ajouts/retraits admin, départs, dons, config).
     # None = pas de logs.
     log_channel_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    # /eco pay (dons entre membres) : désactivable par les admins.
+    pay_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=DEFAULT_PAY_ENABLED, nullable=False, server_default="true",
+    )
 
     def to_dict(self) -> dict:
         """Représentation dict de la config (clés stables pour la view/manager)."""
@@ -115,6 +123,7 @@ class EcoConfig(Base, TimestampMixin):
             "currency_name": self.currency_name,
             "currency_symbol": self.currency_symbol,
             "log_channel_id": self.log_channel_id,
+            "pay_enabled": self.pay_enabled,
         }
 
     def __repr__(self) -> str:  # pragma: no cover - debug only
@@ -209,6 +218,10 @@ class EcoTransactionLog(Base, TimestampMixin):
 
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Autre membre concerné par un don (/eco pay) : le receveur sur la ligne
+    # TRANSFER_OUT, l'envoyeur sur la ligne TRANSFER_IN. None sinon.
+    counterparty_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
     __table_args__ = (
         # Historique d'un membre sur un serveur donné (/eco historique à venir).
         Index("ix_eco_tx_guild_user", "guild_id", "user_id"),
@@ -226,6 +239,7 @@ class EcoTransactionLog(Base, TimestampMixin):
             "balance_after": self.balance_after,
             "actor_id": self.actor_id,
             "reason": self.reason,
+            "counterparty_id": self.counterparty_id,
             "created_at": self.created_at,
         }
 

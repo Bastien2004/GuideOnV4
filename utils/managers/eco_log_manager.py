@@ -141,3 +141,22 @@ async def reconcile_departures(guild: discord.Guild) -> int:
     if wiped:
         await log_offline_departures(guild, wiped)
     return len(wiped)
+
+
+# ============================================================
+# 💸 Dons (/eco pay)
+# ============================================================
+
+async def log_transfer(guild: discord.Guild, result, *, message: Optional[str] = None) -> None:
+    """Don entre membres (/eco pay). `result` : EcoTransferResult."""
+    cfg = await load_eco_config(guild.id)
+    lines = [
+        f"**De** : <@{result.sender_id}> (`{result.sender_id}`)",
+        f"**À** : <@{result.receiver_id}> (`{result.receiver_id}`)",
+        f"**Montant** : {money(result.amount, cfg)}",
+        f"**Soldes** : envoyeur {money(result.sender_old, cfg)} ➜ {money(result.sender_new, cfg)} · "
+        f"receveur {money(result.receiver_old, cfg)} ➜ {money(result.receiver_new, cfg)}",
+    ]
+    if message:
+        lines.append(f"**Message** : {discord.utils.escape_markdown(message)}")
+    await send_eco_log(guild, "💸 Don entre membres", lines, cfg=cfg)
