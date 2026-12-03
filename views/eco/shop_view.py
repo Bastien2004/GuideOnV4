@@ -1,5 +1,22 @@
 """
-views/eco/shop_view.py — Interface de la boutique.
+views/eco/shop_view.py — Interface de la boutique (/eco shop).
+
+Tout est privé (message éphémère, visible uniquement par le membre) et se
+passe dans un seul message qui change de page :
+
+  Catalogue  : titre / description générale + stats (nombre d'articles,
+               le plus vendu, ton solde) / menu des articles / pied.
+  Fiche      : un article (effet, description, prix, conditions, solde
+               avant → après, ce qui empêche l'achat le cas échéant) avec
+               « Acheter » et « Retour ».
+  Résultat   : achat effectué (ou refus / remboursement) avec « Retour à
+               la boutique ».
+
+Une seule vue (EcoShopView) reconstruit ses composants à chaque page : pas
+d'ancien écran qui expirerait par-dessus le nouveau. L'achat réel est fait
+par eco_shop_manager.purchase(), qui refait toutes les vérifications ; le
+rôle est donné ensuite et l'achat est remboursé automatiquement si Discord
+refuse.
 """
 
 from __future__ import annotations
@@ -10,13 +27,13 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
 
-from utils.container_universel import error_container, info_container
 from utils.managers.eco_log_manager import log_purchase, log_refund
 from utils.managers.eco_manager import DAILY_COOLDOWN, EcoError, _as_aware_utc, get_balance, load_eco_config, money
 from utils.managers.eco_shop_manager import (
     TYPE_LABELS,
+    best_seller,
     check_purchase,
     get_item,
     list_items,
@@ -27,94 +44,32 @@ from utils.managers.eco_shop_manager import (
 )
 
 from views._components.base_view import BaseLayoutView
-from views.eco.shop_common import boost_label, item_conditions, item_effect, item_title, safe_text, shop_line
+from views.eco.shop_common import boost_label, item_conditions, item_effect, item_title, safe_text
 
 log = logging.getLogger(__name__)
 
-PER_PAGE = 6
-SHOP_TIMEOUT = 600
-CONFIRM_TIMEOUT = 60
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
+EMOJI_SHOP = "<:magasin:1558435175862509681>"
 EMOJI_VALIDER = "<:valider:1495444292867723284>"
-EMOJI_ANNULER = "<:annuler:1495444256754761979>"
+EMOJI_ERREUR = "<:erreur:1495443907281031359>"
+EMOJI_BACK = "<:retour:1515658955190308995>"
 
 
 # ============================================================
-# 🛒 Catalogue (public)
+# ⚙️ Paramètres
 # ============================================================
 
-class EcoShopView(BaseLayoutView):
-    """Catalogue paginé + menu « Acheter » utilisable par tout le monde."""
+SHOP_TIMEOUT = 600
+NO_PING = discord.AllowedMentions.none()
 
-    def __init__(self, *, guild: discord.Guild, items: list[dict], cfg: dict, page: int = 0):
-        super().__init__(owner_id=None, timeout=SHOP_TIMEOUT)
-        self.guild, self.items, self.cfg = guild, items, cfg
-        self.total_pages = max(1, (len(items) + PER_PAGE - 1) // PER_PAGE)
-        self.page = min(page, self.total_pages - 1)
-        self._build()
 
-    def _build(self) -> None:
-        self.clear_items()
-        container = Container()
-        container.add_item(TextDisplay(f"# <:magasin:1558435175862509681> Boutique du serveur"))
-        container.add_item(Separator())
-
-        chunk = self.items[self.page * PER_PAGE:(self.page + 1) * PER_PAGE]
-        container.add_item(TextDisplay("\n\n".join(shop_line(i, self.cfg, self.guild) for i in chunk)))
-        container.add_item(Separator())
-
-        if self.total_pages > 1:
-            prev_btn = Button(emoji="<:precedent:1515658763913138236>", style=ButtonStyle.secondary,
-                              disabled=self.page == 0)
-            prev_btn.callback = self._prev
-            next_btn = Button(emoji="<:suivant:1515658825913339904>", style=ButtonStyle.secondary,
-                              disabled=self.page >= self.total_pages - 1)
-            next_btn.callback = self._next
-            container.add_item(TextDisplay(f"-# Page {self.page + 1} / {self.total_pages}"))
-            container.add_item(ActionRow(prev_btn, next_btn))
-
-        select = Select(placeholder="🛒 Acheter un article", min_values=1, max_values=1, options=[
-            SelectOption(
-                label=i["name"][:100],
-                value=str(i["id"]),
-                description=f"{money(i['price'], self.cfg)} · {(boost_label(i.get('boost_target')) if i['type'] == 'boost' else TYPE_LABELS[i['type']][0])}"[:100]
-                if not self.cfg["currency_symbol"].startswith("<")
-                else f"{i['price']:,} {self.cfg['currency_name']} · {(boost_label(i.get('boost_target')) if i['type'] == 'boost' else TYPE_LABELS[i['type']][0])}".replace(",", " ")[:100],
-                emoji=select_emoji(i.get("emoji")),
-            )
-            for i in self.items[:25]
-        ])
-        select.callback = self._on_select
-        container.add_item(ActionRow(select))
-        container.add_item(TextDisplay("GuideOn Studio"))
-        self.add_item(container)
-
-    async def _prev(self, interaction: Interaction) -> None:
-        self.page = max(0, self.page - 1)
-        self._build()
-        await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
-
-    async def _next(self, interaction: Interaction) -> None:
-        self.page = min(self.total_pages - 1, self.page + 1)
-        self._build()
-        await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
-
-    async def _on_select(self, interaction: Interaction) -> None:
-        item_id = int(interaction.data["values"][0])
-        view = await build_purchase_confirm(interaction, item_id)
-        await interaction.response.send_message(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-        if isinstance(view, EcoShopConfirmView):
-            try:
-                view.message = await interaction.original_response()
-            except discord.HTTPException:
-                pass
-        # Remet le menu à zéro : sinon re-choisir le même article ne déclenche rien.
-        if self.message is not None:
-            try:
-                self._build()
-                await self.message.edit(view=self, allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
-                pass
-
+# ============================================================
+# 🧰 Outils
+# ============================================================
 
 def _sellable(guild: discord.Guild, item: dict, exp_enabled: bool) -> bool:
     """Retire du catalogue ce qui ne peut pas fonctionner : rôle supprimé, boost d'EXP sans système d'EXP."""
@@ -133,47 +88,15 @@ async def _exp_enabled(guild_id: int) -> bool:
         return False
 
 
-async def build_shop_view(guild: discord.Guild) -> Optional[EcoShopView]:
-    exp_on = await _exp_enabled(guild.id)
-    items = [i for i in await list_items(guild.id, enabled_only=True) if _sellable(guild, i, exp_on)]
-    if not items:
-        return None
-    cfg = await load_eco_config(guild.id)
-    return EcoShopView(guild=guild, items=items, cfg=cfg)
+def _type_text(item: dict) -> str:
+    return boost_label(item.get("boost_target")) if item["type"] == "boost" else TYPE_LABELS[item["type"]][0]
 
 
-# ============================================================
-# 💳 Confirmation d'achat (éphémère)
-# ============================================================
-
-async def build_purchase_confirm(interaction: Interaction, item_id: int) -> LayoutView:
-    """Récapitulatif d'achat pour ce membre, ou message d'erreur si l'achat est impossible."""
-    guild, member = interaction.guild, interaction.user
-    item = await get_item(guild.id, item_id)
-    if item is None or not item["enabled"]:
-        return error_container("Cet article n'est **plus disponible**.")
-    cfg = await load_eco_config(guild.id)
-    account = await get_balance(guild.id, member.id)
-    balance = account["balance"]
-
-    if item["type"] in ("role", "temp_role"):
-        problem = shop_role_problem(guild, guild.get_role(item["role_id"]) if item.get("role_id") else None)
-        if problem:
-            log.warning("[ECO_SHOP] Article %s : rôle invendable (%s)", item_id, problem)
-            return error_container("Cet article est **temporairement indisponible** (rôle mal configuré).\n"
-                                   "-# Préviens un administrateur.")
-    if item["type"] == "boost" and item.get("boost_target") == "exp" and not await _exp_enabled(guild.id):
-        return error_container("Le système d'**EXP** est désactivé sur ce serveur : ce boost ne rapporterait rien.")
-    problem = await check_purchase(guild.id, member.id, item, member_role_ids=[r.id for r in getattr(member, "roles", [])])
-    if problem:
-        return error_container(problem)
-    if balance < item["price"]:
-        return error_container(
-            f"Il te manque **{money(item['price'] - balance, cfg)}** pour acheter {item_title(item)}.\n"
-            f"-# ➥ Ton solde : {money(balance, cfg)}"
-        )
-    return EcoShopConfirmView(guild=guild, buyer=member, item=item, balance=balance, cfg=cfg,
-                              note=_boost_note(item, account.get("last_daily_at")))
+def _option_price(item: dict, cfg: dict) -> str:
+    """Prix lisible dans un menu (texte brut : un emoji perso n'y s'afficherait pas)."""
+    if cfg["currency_symbol"].startswith("<"):
+        return f"{item['price']:,} {cfg['currency_name']}".replace(",", " ")
+    return money(item["price"], cfg)
 
 
 def _boost_note(item: dict, last_daily_at) -> Optional[str]:
@@ -193,97 +116,152 @@ def _boost_note(item: dict, last_daily_at) -> Optional[str]:
     return f"💡 Ton prochain /eco daily (<t:{int(next_daily.timestamp())}:R>) profitera du boost."
 
 
-class EcoShopConfirmView(BaseLayoutView):
-    def __init__(self, *, guild: discord.Guild, buyer: discord.abc.User, item: dict, balance: int, cfg: dict,
-                 note: Optional[str] = None):
-        super().__init__(owner_id=buyer.id, timeout=CONFIRM_TIMEOUT)
-        self.guild, self.buyer, self.item, self.cfg = guild, buyer, item, cfg
-        self._handled = False
+async def purchase_problem(guild: discord.Guild, member, item: Optional[dict], balance: int, cfg: dict) -> Optional[str]:
+    """Ce qui empêche ce membre d'acheter l'article (None si l'achat est possible)."""
+    if item is None or not item["enabled"]:
+        return "Cet article n'est **plus disponible**."
+    if item["type"] in ("role", "temp_role"):
+        problem = shop_role_problem(guild, guild.get_role(item["role_id"]) if item.get("role_id") else None)
+        if problem:
+            log.warning("[ECO_SHOP] Article %s : rôle invendable (%s)", item["id"], problem)
+            return "Article **temporairement indisponible** (rôle mal configuré) : préviens un administrateur."
+    if item["type"] == "boost" and item.get("boost_target") == "exp" and not await _exp_enabled(guild.id):
+        return "Le système d'**EXP** est désactivé sur ce serveur : ce boost ne rapporterait rien."
+    problem = await check_purchase(guild.id, member.id, item, member_role_ids=[r.id for r in getattr(member, "roles", [])])
+    if problem:
+        return problem
+    if balance < item["price"]:
+        return f"Il te manque **{money(item['price'] - balance, cfg)}**."
+    return None
 
+
+# ============================================================
+# 🛒 Vue de la boutique (privée)
+# ============================================================
+
+class EcoShopView(BaseLayoutView):
+    """Boutique d'un membre : catalogue → fiche article → résultat, dans un seul message privé."""
+
+    def __init__(self, *, guild: discord.Guild, member: discord.abc.User):
+        super().__init__(owner_id=member.id, timeout=SHOP_TIMEOUT)
+        self.guild, self.member = guild, member
+        self.cfg: dict = {}
+        self.items: list[dict] = []
+        self.balance = 0
+        self.last_daily_at = None
+        self.best: Optional[tuple[dict, int]] = None
+        self.item: Optional[dict] = None
+        self._buying = False  # anti double clic sur « Acheter »
+
+    # ---------- données ----------
+
+    async def load(self) -> None:
+        self.cfg = await load_eco_config(self.guild.id)
+        exp_on = await _exp_enabled(self.guild.id)
+        self.items = [i for i in await list_items(self.guild.id, enabled_only=True) if _sellable(self.guild, i, exp_on)]
+        account = await get_balance(self.guild.id, self.member.id)
+        self.balance, self.last_daily_at = account["balance"], account.get("last_daily_at")
+        best = await best_seller(self.guild.id, [i["id"] for i in self.items])
+        self.best = None
+        if best:
+            item = next((i for i in self.items if i["id"] == best[0]), None)
+            self.best = (item, best[1]) if item else None
+
+    # ---------- pages ----------
+
+    def _frame(self, title: str) -> Container:
         container = Container()
-        container.add_item(TextDisplay("# 🛒 Confirmer l'achat"))
+        container.add_item(TextDisplay(title))
         container.add_item(Separator())
-        lines = [
-            f"**Article** : {item_title(item)}",
-            f"**Effet** : {item_effect(item, guild)}",
-            f"**Prix** : **{money(item['price'], cfg)}**",
-        ]
-        cond = item_conditions(item)
-        if cond:
-            lines.append("-# " + " · ".join(cond))
-        lines.append(f"-# ➥ Ton solde : {money(balance, cfg)} ➜ **{money(balance - item['price'], cfg)}**")
-        if note:
-            lines.append(note)
-        container.add_item(TextDisplay("\n".join(lines)))
+        return container
+
+    def _footer(self, container: Container) -> None:
         container.add_item(Separator())
-        btn_ok = Button(label="Acheter", style=ButtonStyle.success, emoji=EMOJI_VALIDER)
-        btn_ok.callback = self._on_confirm
-        btn_no = Button(label="Annuler", style=ButtonStyle.secondary, emoji=EMOJI_ANNULER)
-        btn_no.callback = self._on_cancel
-        container.add_item(ActionRow(btn_ok, btn_no))
+        container.add_item(TextDisplay("-# 🎒 /eco inventaire pour voir tes achats · GuideOn Studio"))
         self.add_item(container)
 
-    async def _finish(self, interaction: Interaction, view) -> None:
-        self.stop()
-        if interaction.response.is_done():
-            await interaction.edit_original_response(view=view, allowed_mentions=discord.AllowedMentions.none())
+    def show_catalogue(self) -> None:
+        self.clear_items()
+        self.item = None
+        cfg = self.cfg
+        c = self._frame(f"# {EMOJI_SHOP} Boutique du serveur")
+
+        stats = [f"🛒 **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente"]
+        if self.best:
+            item, sales = self.best
+            stats.append(f"🔥 Le plus vendu : {item_title(item)} *({sales} vente{'s' if sales > 1 else ''})*")
+        stats.append(f"💰 Ton solde : **{money(self.balance, cfg)}**")
+        c.add_item(TextDisplay(
+            f"Échange tes **{safe_text(cfg['currency_name'])}** contre des **rôles**, des **objets** "
+            "et des **boosts** ! Gagne-en avec /eco daily, puis choisis un article ci-dessous pour voir sa fiche.\n\n"
+            + "\n".join(f"-# {line}" for line in stats)
+        ))
+        c.add_item(Separator())
+
+        if self.items:
+            select = Select(placeholder="🛒 Choisir un article", min_values=1, max_values=1, options=[
+                SelectOption(
+                    label=i["name"][:100],
+                    value=str(i["id"]),
+                    description=(f"{_option_price(i, cfg)} · {_type_text(i)}"
+                                 + (" · Épuisé" if i.get("stock") is not None and i["stock"] <= 0 else ""))[:100],
+                    emoji=select_emoji(i.get("emoji")),
+                )
+                for i in self.items[:25]
+            ])
+            select.callback = self._on_select
+            c.add_item(ActionRow(select))
         else:
-            await interaction.response.edit_message(view=view, allowed_mentions=discord.AllowedMentions.none())
+            c.add_item(TextDisplay("-# 🐦 Plus aucun article en vente pour l'instant."))
+        self._footer(c)
 
-    async def _on_cancel(self, interaction: Interaction) -> None:
-        if self._handled:
-            await interaction.response.defer()
-            return
-        self._handled = True
-        await self._finish(interaction, info_container("Achat **annulé**."))
-
-    async def _on_confirm(self, interaction: Interaction) -> None:
-        if self._handled:
-            await interaction.response.defer()
-            return
-        self._handled = True
-
-        member = self.guild.get_member(self.buyer.id) or interaction.user
-        role_ids = [r.id for r in getattr(member, "roles", [])]
-        try:
-            result = await purchase(self.guild.id, member.id, self.item["id"], member_role_ids=role_ids,
-                                    expected_price=self.item["price"])
-        except EcoError as exc:
-            await self._finish(interaction, error_container(str(exc)))
-            return
-        except Exception:
-            log.exception("[ECO_SHOP] Achat échoué (guild=%s, user=%s, item=%s)", self.guild.id, member.id, self.item["id"])
-            await self._finish(interaction, error_container("Impossible d'effectuer l'**achat**. Réessaie plus tard."))
+    async def show_item(self, item_id: int) -> None:
+        self.clear_items()
+        cfg = self.cfg
+        item = await get_item(self.guild.id, item_id)
+        self.item = item
+        if item is None or not item["enabled"]:
+            self._show_message(f"# {EMOJI_ERREUR} Article indisponible", "Cet article n'est **plus en vente**.")
             return
 
-        p = result.purchase
-        if p.get("role_id"):
-            await interaction.response.defer()
-            role = self.guild.get_role(p["role_id"])
-            problem = shop_role_problem(self.guild, role)
-            if problem is None:
-                try:
-                    await member.add_roles(role, reason=f"Boutique : achat de {p['item_name']}")
-                except discord.HTTPException:
-                    problem = "Discord a refusé l'attribution du rôle."
-            if problem is not None:
-                new_balance = await refund_purchase(self.guild.id, p["id"], reason="rôle impossible à donner")
-                await log_refund(self.guild, member.id, p, "rôle impossible à donner")
-                await self._finish(interaction, error_container(
-                    "Je n'ai pas pu te donner le **rôle** : tu as été **remboursé**.\n"
-                    f"-# ➥ Solde : {money(new_balance or result.old_balance, self.cfg)} · préviens un administrateur."
-                ))
-                return
+        problem = await purchase_problem(self.guild, self.member, item, self.balance, cfg)
+        c = self._frame(f"# {item_title(item)}\n-# {item_effect(item, self.guild)}")
+        if item.get("description"):
+            c.add_item(TextDisplay(safe_text(item["description"])))
+        lines = [f"💰 **Prix** : {money(item['price'], cfg)}"]
+        cond = item_conditions(item)
+        if cond:
+            lines.append("📋 " + " · ".join(cond))
+        if problem is None:
+            lines.append(f"-# ➥ Ton solde : {money(self.balance, cfg)} ➜ **{money(self.balance - item['price'], cfg)}**")
+            note = _boost_note(item, self.last_daily_at)
+            if note:
+                lines.append(note)
+        else:
+            lines.append(f"-# ➥ Ton solde : {money(self.balance, cfg)}")
+            lines.append(f"{EMOJI_ERREUR} {problem}")
+        c.add_item(TextDisplay("\n".join(lines)))
+        c.add_item(Separator())
 
-        await self._finish(interaction, self._success_view(result))
-        await log_purchase(self.guild, member.id, result)
+        buy = Button(label="Acheter", style=ButtonStyle.success, emoji=EMOJI_VALIDER, disabled=problem is not None)
+        buy.callback = self._on_buy
+        back = Button(label="Retour", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
+        back.callback = self._on_back
+        c.add_item(ActionRow(buy, back))
+        self._footer(c)
 
-    def _success_view(self, result) -> LayoutView:
+    def _show_message(self, title: str, text: str) -> None:
+        self.clear_items()
+        c = self._frame(title)
+        c.add_item(TextDisplay(text))
+        c.add_item(Separator())
+        back = Button(label="Retour à la boutique", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
+        back.callback = self._on_back
+        c.add_item(ActionRow(back))
+        self._footer(c)
+
+    def _show_success(self, result) -> None:
         p, cfg = result.purchase, self.cfg
-        view = LayoutView(timeout=None)
-        container = Container()
-        container.add_item(TextDisplay(f"# {EMOJI_VALIDER} Achat effectué"))
-        container.add_item(Separator())
         lines = [f"Tu as acheté {item_title(p, name_key='item_name', emoji_key='item_emoji')} "
                  f"pour **{money(p['price'], cfg)}**."]
         if p["item_type"] == "role":
@@ -292,12 +270,89 @@ class EcoShopConfirmView(BaseLayoutView):
             lines.append(f"⏳ Le rôle <@&{p['role_id']}> t'a été donné jusqu'à <t:{int(p['expires_at'].timestamp())}:f>.")
         elif p["item_type"] == "boost":
             what = "Tes gains d'EXP sont multipliés" if p.get("boost_target") == "exp" else "Ton /eco daily est multiplié"
-            lines.append(f"🚀 {what} par **{p['multiplier']}** jusqu'à "
-                         f"<t:{int(p['expires_at'].timestamp())}:f>.")
+            lines.append(f"🚀 {what} par **{p['multiplier']}** jusqu'à <t:{int(p['expires_at'].timestamp())}:f>.")
         else:
             lines.append("📦 L'objet est rangé dans ton **/eco inventaire**"
                          + (" : utilise-le quand tu veux." if p["usable"] else "."))
         lines.append(f"-# ➥ Nouveau solde : **{money(result.new_balance, cfg)}**")
-        container.add_item(TextDisplay("\n".join(lines)))
-        view.add_item(container)
-        return view
+        self._show_message(f"# {EMOJI_VALIDER} Achat effectué", "\n".join(lines))
+
+    # ---------- callbacks ----------
+
+    async def _update(self, interaction: Interaction) -> None:
+        if interaction.response.is_done():
+            await interaction.edit_original_response(view=self, allowed_mentions=NO_PING)
+        else:
+            await interaction.response.edit_message(view=self, allowed_mentions=NO_PING)
+
+    async def _on_select(self, interaction: Interaction) -> None:
+        await self.show_item(int(interaction.data["values"][0]))
+        await self._update(interaction)
+
+    async def _on_back(self, interaction: Interaction) -> None:
+        await self.load()
+        self.show_catalogue()
+        await self._update(interaction)
+
+    async def _on_buy(self, interaction: Interaction) -> None:
+        if self._buying or self.item is None:
+            await interaction.response.defer()
+            return
+        self._buying = True
+        try:
+            await self._buy(interaction, self.item)
+        finally:
+            self._buying = False
+
+    async def _buy(self, interaction: Interaction, item: dict) -> None:
+        guild = self.guild
+        member = guild.get_member(self.member.id) or interaction.user
+        role_ids = [r.id for r in getattr(member, "roles", [])]
+        try:
+            result = await purchase(guild.id, member.id, item["id"], member_role_ids=role_ids, expected_price=item["price"])
+        except EcoError as exc:
+            self._show_message(f"# {EMOJI_ERREUR} Achat impossible", str(exc))
+            await self._update(interaction)
+            return
+        except Exception:
+            log.exception("[ECO_SHOP] Achat échoué (guild=%s, user=%s, item=%s)", guild.id, member.id, item["id"])
+            self._show_message(f"# {EMOJI_ERREUR} Achat impossible", "Une erreur est survenue. Réessaie plus tard.")
+            await self._update(interaction)
+            return
+
+        self.balance = result.new_balance
+        p = result.purchase
+        if p.get("role_id"):
+            await interaction.response.defer()
+            role = guild.get_role(p["role_id"])
+            problem = shop_role_problem(guild, role)
+            if problem is None:
+                try:
+                    await member.add_roles(role, reason=f"Boutique : achat de {p['item_name']}")
+                except discord.HTTPException:
+                    problem = "Discord a refusé l'attribution du rôle."
+            if problem is not None:
+                new_balance = await refund_purchase(guild.id, p["id"], reason="rôle impossible à donner")
+                await log_refund(guild, member.id, p, "rôle impossible à donner")
+                self.balance = new_balance if new_balance is not None else result.old_balance
+                self._show_message(
+                    f"# {EMOJI_ERREUR} Achat remboursé",
+                    "Je n'ai pas pu te donner le **rôle** : tu as été **remboursé**.\n"
+                    f"-# ➥ Solde : {money(self.balance, self.cfg)} · préviens un administrateur.",
+                )
+                await self._update(interaction)
+                return
+
+        self._show_success(result)
+        await self._update(interaction)
+        await log_purchase(guild, member.id, result)
+
+
+async def build_shop_view(guild: discord.Guild, member: discord.abc.User) -> Optional[EcoShopView]:
+    """Boutique privée de ce membre, ou None si aucun article n'est en vente."""
+    view = EcoShopView(guild=guild, member=member)
+    await view.load()
+    if not view.items:
+        return None
+    view.show_catalogue()
+    return view

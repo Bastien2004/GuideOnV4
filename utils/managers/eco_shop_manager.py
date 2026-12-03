@@ -485,6 +485,32 @@ async def refund_purchase(guild_id: int, purchase_id: int, *, reason: str) -> Op
     return new_balance
 
 
+async def best_seller(guild_id: int, item_ids: Iterable[int]) -> Optional[tuple[int, int]]:
+    """Article le plus vendu parmi `item_ids` : (item_id, nombre de ventes), None si aucune vente.
+
+    Les achats remboursés ne comptent pas. En cas d'égalité, le plus ancien article.
+    """
+    ids = list(item_ids)
+    if not ids:
+        return None
+    sales = func.count(EcoPurchase.id)
+    async with get_session() as session:
+        row = (
+            await session.execute(
+                select(EcoPurchase.item_id, sales)
+                .where(
+                    EcoPurchase.guild_id == guild_id,
+                    EcoPurchase.item_id.in_(ids),
+                    or_(EcoPurchase.end_reason.is_(None), EcoPurchase.end_reason != "refunded"),
+                )
+                .group_by(EcoPurchase.item_id)
+                .order_by(sales.desc(), EcoPurchase.item_id.asc())
+                .limit(1)
+            )
+        ).first()
+    return (row[0], row[1]) if row else None
+
+
 # ============================================================
 # 🎒 Inventaire
 # ============================================================

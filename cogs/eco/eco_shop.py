@@ -26,30 +26,16 @@ log = logging.getLogger(__name__)
 
 @app_commands.guild_only()
 @app_commands.checks.cooldown(1, 10)
-@app_commands.command(name="shop", description="🛒 Affiche la boutique du serveur")
+@app_commands.command(name="shop", description="🛒 Ouvre la boutique du serveur")
 async def eco_shop(interaction: discord.Interaction) -> None:
 
     # 🛡️ Vérification ban utilisateur.
     if not await verifier_ban_utilisateur(interaction):
         return
 
-    # 🧩 Catalogue (boutique vide : réponse visible uniquement par l'auteur).
+    # 🕒 Defer (privé : la boutique ne s'affiche que pour ce membre).
     try:
-        view = await build_shop_view(interaction.guild)
-    except Exception:
-        log.exception("[ECO_SHOP] Chargement de la boutique échoué (guild=%s)", interaction.guild.id)
-        await interaction.response.send_message(view=error_container("Impossible d'afficher la **boutique**."), ephemeral=True)
-        return
-    if view is None:
-        await interaction.response.send_message(
-            view=info_container("La **boutique** est vide pour l'instant.\n-# ➥ Les administrateurs l'alimentent avec /eco articles."),
-            ephemeral=True,
-        )
-        return
-
-    # 🕒 Defer (public : tout le salon voit la boutique).
-    try:
-        await interaction.response.defer()
+        await interaction.response.defer(ephemeral=True)
     except (discord.NotFound, discord.HTTPException):
         return
 
@@ -61,11 +47,19 @@ async def eco_shop(interaction: discord.Interaction) -> None:
     await tracker_commande(interaction, "eco_shop")
 
     try:
-        # Message public : les rôles mentionnés s'affichent sans notifier personne.
-        view.message = await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none(), wait=True)
+        view = await build_shop_view(interaction.guild, interaction.user)
+        if view is None:
+            await interaction.followup.send(
+                view=info_container("La **boutique** est vide pour l'instant.\n-# ➥ Les administrateurs l'alimentent avec /eco articles."),
+                ephemeral=True,
+            )
+            return
+        view.message = await interaction.followup.send(
+            view=view, ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none()
+        )
     except Exception:
-        log.exception("[ECO_SHOP] Envoi de la boutique échoué (guild=%s)", interaction.guild.id)
-        await interaction.followup.send(view=error_container("Impossible d'afficher la **boutique**."))
+        log.exception("[ECO_SHOP] Affichage de la boutique échoué (guild=%s)", interaction.guild.id)
+        await interaction.followup.send(view=error_container("Impossible d'afficher la **boutique**."), ephemeral=True)
 
 
 # ============================================================

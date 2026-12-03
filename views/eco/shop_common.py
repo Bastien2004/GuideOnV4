@@ -9,7 +9,6 @@ from typing import Optional
 
 import discord
 
-from utils.managers.eco_manager import money
 from utils.managers.eco_shop_manager import BOOST_TARGETS, TYPE_LABELS, format_item_duration
 
 
@@ -60,13 +59,3 @@ def item_conditions(item: dict) -> list[str]:
     if item.get("required_role_id"):
         parts.append(f"Réservé à <@&{item['required_role_id']}>")
     return parts
-
-
-def shop_line(item: dict, cfg: dict, guild: Optional[discord.Guild]) -> str:
-    """Bloc d'un article dans le catalogue."""
-    lines = [f"{item_title(item)} — **{money(item['price'], cfg)}**"]
-    details = " · ".join([item_effect(item, guild), *item_conditions(item)])
-    lines.append(f"-# {details}")
-    if item.get("description"):
-        lines.append(f"-# {safe_text(item['description'])}")
-    return "\n".join(lines)
