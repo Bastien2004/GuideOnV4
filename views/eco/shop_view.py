@@ -12,6 +12,7 @@ remboursé automatiquement si Discord refuse.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import discord
@@ -20,9 +21,10 @@ from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separat
 
 from utils.container_universel import error_container, info_container
 from utils.managers.eco_log_manager import log_purchase, log_refund
-from utils.managers.eco_manager import EcoError, get_balance, load_eco_config, money
+from utils.managers.eco_manager import DAILY_COOLDOWN, EcoError, _as_aware_utc, get_balance, load_eco_config, money
 from utils.managers.eco_shop_manager import (
     TYPE_LABELS,
+    check_purchase,
     get_item,
     list_items,
     purchase,
@@ -106,7 +108,7 @@ class EcoShopView(BaseLayoutView):
     async def _on_select(self, interaction: Interaction) -> None:
         item_id = int(interaction.data["values"][0])
         view = await build_purchase_confirm(interaction, item_id)
-        await interaction.response.send_message(view=view, ephemeral=True)
+        await interaction.response.send_message(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         if isinstance(view, EcoShopConfirmView):
             try:
                 view.message = await interaction.original_response()
@@ -121,8 +123,15 @@ class EcoShopView(BaseLayoutView):
                 pass
 
 
+def _sellable(guild: discord.Guild, item: dict) -> bool:
+    """Un article dont le rôle a été supprimé n'apparaît plus dans la boutique."""
+    if item["type"] in ("role", "temp_role"):
+        return item.get("role_id") is not None and guild.get_role(item["role_id"]) is not None
+    return True
+
+
 async def build_shop_view(guild: discord.Guild) -> Optional[EcoShopView]:
-    items = await list_items(guild.id, enabled_only=True)
+    items = [i for i in await list_items(guild.id, enabled_only=True) if _sellable(guild, i)]
     if not items:
         return None
     cfg = await load_eco_config(guild.id)
@@ -140,7 +149,8 @@ async def build_purchase_confirm(interaction: Interaction, item_id: int) -> Layo
     if item is None or not item["enabled"]:
         return error_container("Cet article n'est **plus disponible**.")
     cfg = await load_eco_config(guild.id)
-    balance = (await get_balance(guild.id, member.id))["balance"]
+    account = await get_balance(guild.id, member.id)
+    balance = account["balance"]
 
     if item["type"] in ("role", "temp_role"):
         problem = shop_role_problem(guild, guild.get_role(item["role_id"]) if item.get("role_id") else None)
@@ -148,16 +158,36 @@ async def build_purchase_confirm(interaction: Interaction, item_id: int) -> Layo
             log.warning("[ECO_SHOP] Article %s : rôle invendable (%s)", item_id, problem)
             return error_container("Cet article est **temporairement indisponible** (rôle mal configuré).\n"
                                    "-# Préviens un administrateur.")
+    problem = await check_purchase(guild.id, member.id, item, member_role_ids=[r.id for r in getattr(member, "roles", [])])
+    if problem:
+        return error_container(problem)
     if balance < item["price"]:
         return error_container(
             f"Il te manque **{money(item['price'] - balance, cfg)}** pour acheter {item_title(item)}.\n"
             f"-# ➥ Ton solde : {money(balance, cfg)}"
         )
-    return EcoShopConfirmView(guild=guild, buyer=member, item=item, balance=balance, cfg=cfg)
+    return EcoShopConfirmView(guild=guild, buyer=member, item=item, balance=balance, cfg=cfg,
+                              note=_boost_note(item, account.get("last_daily_at")))
+
+
+def _boost_note(item: dict, last_daily_at) -> Optional[str]:
+    """Boost : prévient si le boost se terminerait avant le prochain /eco daily (il ne servirait à rien)."""
+    if item["type"] != "boost" or not item.get("duration_seconds"):
+        return None
+    now = datetime.now(timezone.utc)
+    boost_end = now + timedelta(seconds=item["duration_seconds"])
+    next_daily = _as_aware_utc(last_daily_at) + DAILY_COOLDOWN if last_daily_at else now
+    if next_daily > boost_end:
+        return (f"⚠️ Ton prochain /eco daily n'est disponible que <t:{int(next_daily.timestamp())}:R> : "
+                "ce boost sera **terminé** avant, il ne te rapporterait rien.")
+    if next_daily <= now:
+        return "💡 Ton /eco daily est disponible : fais-le **après** l'achat pour profiter du boost."
+    return f"💡 Ton prochain /eco daily (<t:{int(next_daily.timestamp())}:R>) profitera du boost."
 
 
 class EcoShopConfirmView(BaseLayoutView):
-    def __init__(self, *, guild: discord.Guild, buyer: discord.abc.User, item: dict, balance: int, cfg: dict):
+    def __init__(self, *, guild: discord.Guild, buyer: discord.abc.User, item: dict, balance: int, cfg: dict,
+                 note: Optional[str] = None):
         super().__init__(owner_id=buyer.id, timeout=CONFIRM_TIMEOUT)
         self.guild, self.buyer, self.item, self.cfg = guild, buyer, item, cfg
         self._handled = False
@@ -174,6 +204,8 @@ class EcoShopConfirmView(BaseLayoutView):
         if cond:
             lines.append("-# " + " · ".join(cond))
         lines.append(f"-# ➥ Ton solde : {money(balance, cfg)} ➜ **{money(balance - item['price'], cfg)}**")
+        if note:
+            lines.append(note)
         container.add_item(TextDisplay("\n".join(lines)))
         container.add_item(Separator())
         btn_ok = Button(label="Acheter", style=ButtonStyle.success, emoji=EMOJI_VALIDER)
@@ -186,9 +218,9 @@ class EcoShopConfirmView(BaseLayoutView):
     async def _finish(self, interaction: Interaction, view) -> None:
         self.stop()
         if interaction.response.is_done():
-            await interaction.edit_original_response(view=view)
+            await interaction.edit_original_response(view=view, allowed_mentions=discord.AllowedMentions.none())
         else:
-            await interaction.response.edit_message(view=view)
+            await interaction.response.edit_message(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     async def _on_cancel(self, interaction: Interaction) -> None:
         if self._handled:
@@ -206,7 +238,8 @@ class EcoShopConfirmView(BaseLayoutView):
         member = self.guild.get_member(self.buyer.id) or interaction.user
         role_ids = [r.id for r in getattr(member, "roles", [])]
         try:
-            result = await purchase(self.guild.id, member.id, self.item["id"], member_role_ids=role_ids)
+            result = await purchase(self.guild.id, member.id, self.item["id"], member_role_ids=role_ids,
+                                    expected_price=self.item["price"])
         except EcoError as exc:
             await self._finish(interaction, error_container(str(exc)))
             return

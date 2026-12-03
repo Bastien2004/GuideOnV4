@@ -86,7 +86,7 @@ async def eco_pay(
             guild=interaction.guild, sender=interaction.user, receiver=membre,
             amount=montant, balance=balance, cfg=cfg, message=message,
         )
-        view.message = await interaction.followup.send(view=view, ephemeral=True, wait=True)
+        view.message = await interaction.followup.send(view=view, ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:
         log.exception("[ECO_PAY] Préparation du don échouée (guild=%s, user=%s)", interaction.guild.id, interaction.user.id)

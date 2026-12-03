@@ -89,13 +89,13 @@ def _guard(author_id: Optional[int]):
 
 async def _show(interaction: Interaction, view) -> None:
     if interaction.response.is_done():
-        await interaction.edit_original_response(view=view)
+        await interaction.edit_original_response(view=view, allowed_mentions=discord.AllowedMentions.none())
     else:
-        await interaction.response.edit_message(view=view)
+        await interaction.response.edit_message(view=view, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def _error(interaction: Interaction, message: str) -> None:
-    await interaction.response.send_message(view=error_container(message), ephemeral=True)
+    await interaction.response.send_message(view=error_container(message), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
 class FormModal(discord.ui.Modal):

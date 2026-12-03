@@ -117,7 +117,7 @@ def _cb_pick_item(guild: discord.Guild, user_id: int):
         if not items:
             await interaction.response.send_message(view=error_container("Cet objet n'est **plus** dans ton inventaire."), ephemeral=True)
             return
-        await interaction.response.send_message(view=EcoUseConfirmView(guild, user_id, items[0]), ephemeral=True)
+        await interaction.response.send_message(view=EcoUseConfirmView(guild, user_id, items[0]), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     return cb
 
 

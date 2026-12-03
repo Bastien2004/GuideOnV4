@@ -56,6 +56,14 @@ class EcoError(Exception):
     """Erreur métier /eco destinée à être affichée telle quelle à l'utilisateur."""
 
 
+class InsufficientBalanceError(EcoError):
+    """Retrait admin supérieur au solde du membre (rien n'est retiré)."""
+
+    def __init__(self, balance: int, requested: int) -> None:
+        self.balance, self.requested = balance, requested
+        super().__init__("Solde insuffisant pour ce retrait.")
+
+
 class DailyCooldownError(EcoError):
     """/eco daily déjà réclamé, encore en cooldown."""
 
@@ -438,11 +446,13 @@ async def admin_remove(
     actor_id: int,
     reason: Optional[str] = None,
 ) -> EcoMutationResult:
-    """/eco gestion : un admin débite un membre. `amount` doit être > 0 (montant demandé).
+    """/eco gestion : un admin débite un membre. `amount` doit être > 0.
 
-    Le solde ne descend jamais sous 0 (pas de dette en V1) : si `amount` >
-    solde courant, seul le solde disponible est retiré. Si le membre n'a
-    rien, EcoError est levée et RIEN n'est écrit (ni compte, ni historique).
+    Refus (rien n'est écrit, ni compte ni historique) :
+      - EcoError si le membre n'a rien ;
+      - InsufficientBalanceError si `amount` > solde (l'admin doit saisir
+        un montant inférieur ou égal au solde : pas de retrait partiel
+        silencieux, pas de dette).
     """
     amount = int(amount)
     if amount <= 0:
@@ -454,8 +464,10 @@ async def admin_remove(
             if row is None or row.balance <= 0:
                 raise EcoError("Ce membre n'a **pas d'argent** à retirer.")
             old_balance = row.balance
-            new_balance = max(0, old_balance - amount)
-            applied = new_balance - old_balance  # < 0
+            if amount > old_balance:
+                raise InsufficientBalanceError(old_balance, amount)
+            new_balance = old_balance - amount
+            applied = -amount
             row.balance = new_balance
             _log_transaction(
                 session,
@@ -613,6 +625,14 @@ async def wipe_member(guild_id: int, user_id: int, *, reason: str = "Départ du 
                 reason=reason,
             )
     return lost
+
+
+async def guild_ids_with_balances() -> set[int]:
+    """Serveurs où au moins un membre a un solde > 0 (rattrapage des départs au démarrage)."""
+    async with get_session() as session:
+        return set((await session.execute(
+            select(EcoAccount.guild_id).where(EcoAccount.balance > 0).distinct()
+        )).scalars().all())
 
 
 async def find_departed(guild_id: int, present_ids: Iterable[int]) -> list[int]:

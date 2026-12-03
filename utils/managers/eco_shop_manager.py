@@ -349,10 +349,42 @@ async def _active_boost(session, guild_id: int, user_id: int, now: datetime) -> 
     ).scalar_one_or_none()
 
 
-async def purchase(guild_id: int, user_id: int, item_id: int, *, member_role_ids: Iterable[int]) -> PurchaseResult:
+async def _purchase_problem(session, item: dict, user_id: int, roles: set[int], now: datetime) -> Optional[str]:
+    """Raison pour laquelle ce membre ne peut pas acheter l'article (None si OK, solde non compris)."""
+    if not item["enabled"] or item_problem(item):
+        return "Cet article n'est **plus disponible**."
+    if item["required_role_id"] and item["required_role_id"] not in roles:
+        return f"Il faut le rôle <@&{item['required_role_id']}> pour acheter cet article."
+    if item["type"] in ("role", "temp_role") and item["role_id"] in roles:
+        return f"Tu as **déjà** le rôle <@&{item['role_id']}>."
+    if item["stock"] is not None and item["stock"] <= 0:
+        return "Cet article est **épuisé**."
+    if item["per_member_limit"] is not None:
+        already = await count_member_purchases(session, item["id"], user_id)
+        if already >= item["per_member_limit"]:
+            return f"Tu as atteint la **limite** de {item['per_member_limit']} achat(s) pour cet article."
+    if item["type"] == "boost":
+        active = await _active_boost(session, item["guild_id"], user_id, now)
+        if active is not None:
+            ts = int(_as_aware_utc(active.expires_at).timestamp())
+            return f"Tu as déjà un **boost actif** (fin <t:{ts}:R>)."
+    return None
+
+
+async def check_purchase(guild_id: int, user_id: int, item: dict, *, member_role_ids: Iterable[int]) -> Optional[str]:
+    """Pré-vérification (lecture seule) pour le récapitulatif : même règles que purchase()."""
+    async with get_session() as session:
+        return await _purchase_problem(session, item, user_id, set(member_role_ids), _utcnow())
+
+
+async def purchase(guild_id: int, user_id: int, item_id: int, *, member_role_ids: Iterable[int],
+                   expected_price: Optional[int] = None) -> PurchaseResult:
     """Achète un exemplaire de l'article (toutes les vérifications sont refaites ici).
 
     member_role_ids : rôles actuels du membre (rôle requis, rôle déjà possédé).
+    expected_price  : prix affiché au membre dans le récapitulatif. Si un
+                      admin a changé le prix entre-temps, l'achat est refusé
+                      (le membre ne paie jamais un autre prix que celui affiché).
     """
     roles = set(member_role_ids)
     async with _get_lock(guild_id):
@@ -363,30 +395,14 @@ async def purchase(guild_id: int, user_id: int, item_id: int, *, member_role_ids
                     .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
-            if item is None or item.guild_id != guild_id or not item.enabled:
+            if item is None or item.guild_id != guild_id:
                 raise ShopError("Cet article n'est **plus disponible**.")
-            data = item.to_dict()
-            problem = item_problem(data)
-            if problem:
-                raise ShopError("Cet article n'est **plus disponible**.")
-            if item.required_role_id and item.required_role_id not in roles:
-                raise ShopError(f"Il faut le rôle <@&{item.required_role_id}> pour acheter cet article.")
-            if item.type in (EcoShopItemType.ROLE, EcoShopItemType.TEMP_ROLE) and item.role_id in roles:
-                raise ShopError(f"Tu as **déjà** le rôle <@&{item.role_id}>.")
-            if item.stock is not None and item.stock <= 0:
-                raise ShopError("Cet article est **épuisé**.")
-            if item.per_member_limit is not None:
-                already = await count_member_purchases(session, item.id, user_id)
-                if already >= item.per_member_limit:
-                    raise ShopError(
-                        f"Tu as atteint la **limite** de {item.per_member_limit} achat(s) pour cet article."
-                    )
             now = _utcnow()
-            if item.type == EcoShopItemType.BOOST:
-                active = await _active_boost(session, guild_id, user_id, now)
-                if active is not None:
-                    ts = int(_as_aware_utc(active.expires_at).timestamp())
-                    raise ShopError(f"Tu as déjà un **boost actif** (fin <t:{ts}:R>).")
+            problem = await _purchase_problem(session, item.to_dict(), user_id, roles, now)
+            if problem:
+                raise ShopError(problem)
+            if expected_price is not None and item.price != expected_price:
+                raise ShopError("Le **prix** de cet article vient de changer : relance /eco shop pour voir le nouveau prix.")
 
             account = await _locked_account(session, guild_id, user_id, create=False)
             old_balance = account.balance if account is not None else 0
@@ -557,6 +573,13 @@ async def clear_member_purchases(guild_id: int, user_id: int) -> int:
             for row in rows:
                 row.ended_at, row.end_reason = now, "left"
     return len(rows)
+
+
+async def guild_ids_with_active_purchases() -> set[int]:
+    async with get_session() as session:
+        return set((await session.execute(
+            select(EcoPurchase.guild_id).where(EcoPurchase.ended_at.is_(None)).distinct()
+        )).scalars().all())
 
 
 async def users_with_active_purchases(guild_id: int) -> list[int]:

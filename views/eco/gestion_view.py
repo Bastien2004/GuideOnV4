@@ -5,18 +5,20 @@ views/eco/gestion_view.py — Interface de gestion du solde d'un membre (/eco ge
 from __future__ import annotations
 
 import logging
+from datetime import timezone
 from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
 
-from utils.container_universel import error_container
+from utils.container_universel import error_container, success_container
 from utils.perm_admin import is_admin
 from utils.managers.eco_log_manager import log_admin_change
 from utils.managers.eco_manager import (
     MAX_GESTION_AMOUNT,
     EcoError,
+    InsufficientBalanceError,
     admin_add,
     admin_remove,
     get_balance,
@@ -30,7 +32,11 @@ from views._components.base_view import BaseLayoutView
 
 log = logging.getLogger(__name__)
 
-HISTORY_PREVIEW_LIMIT = 3
+HISTORY_PREVIEW_LIMIT = 5
+
+# Les mentions s'affichent mais ne notifient personne (pas même l'admin
+# qui consulte : sans ça, sa propre mention dans l'historique le « ping »).
+NO_PING = discord.AllowedMentions.none()
 
 _TYPE_LABELS = {
     "daily": ("Daily", "🎁"),
@@ -39,6 +45,8 @@ _TYPE_LABELS = {
     "member_left": ("Départ du serveur", "🚪"),
     "transfer_out": ("Don envoyé", "💸"),
     "transfer_in": ("Don reçu", "💰"),
+    "shop_purchase": ("Achat boutique", "🛒"),
+    "shop_refund": ("Remboursement boutique", "↩️"),
 }
 
 
@@ -47,19 +55,27 @@ _TYPE_LABELS = {
 # ============================================================
 
 def _format_history_line(entry: dict, cfg: dict) -> str:
+    """Une ligne d'historique, datée : « 03/12/2026 10:38 · 🎁 Daily : +200 $ »."""
     label, emoji = _TYPE_LABELS.get(entry["type"], (entry["type"], "•"))
     amount = entry["amount"]
     sign = "+" if amount >= 0 else ""
-    if entry["type"] == "transfer_out" and entry.get("counterparty_id"):
-        actor = f" · à <@{entry['counterparty_id']}>"
-    elif entry["type"] == "transfer_in" and entry.get("counterparty_id"):
-        actor = f" · de <@{entry['counterparty_id']}>"
+    t = entry["type"]
+    if t == "transfer_out" and entry.get("counterparty_id"):
+        who = f" · à <@{entry['counterparty_id']}>"
+    elif t == "transfer_in" and entry.get("counterparty_id"):
+        who = f" · de <@{entry['counterparty_id']}>"
+    elif t in ("admin_add", "admin_remove") and entry.get("actor_id"):
+        who = f" · par <@{entry['actor_id']}>"
     else:
-        actor = f" · par <@{entry['actor_id']}>" if entry.get("actor_id") else ""
-    reason = ""
-    if entry.get("reason") and entry["type"] != "member_left":
-        reason = f" — {discord.utils.escape_markdown(entry['reason'])}"
-    return f"-# {emoji} {label} : **{sign}{money(amount, cfg)}**{actor}{reason}"
+        who = ""
+    detail = ""
+    if entry.get("reason") and t not in ("member_left", "daily"):
+        detail = f" — {discord.utils.escape_markdown(entry['reason'])}"
+    when = ""
+    if entry.get("created_at") is not None:
+        ts = int(entry["created_at"].replace(tzinfo=entry["created_at"].tzinfo or timezone.utc).timestamp())
+        when = f"<t:{ts}:d> <t:{ts}:t> · "
+    return f"-# {when}{emoji} {label} : **{sign}{money(amount, cfg)}**{who}{detail}"
 
 
 # ============================================================
@@ -150,9 +166,9 @@ async def _rerender(interaction: Interaction, guild_id: int, target_id: int, bot
         )
         return
     if interaction.response.is_done():
-        await interaction.edit_original_response(view=new_view)
+        await interaction.edit_original_response(view=new_view, allowed_mentions=NO_PING)
     else:
-        await interaction.response.edit_message(view=new_view)
+        await interaction.response.edit_message(view=new_view, allowed_mentions=NO_PING)
 
 
 class EcoAmountReasonModal(discord.ui.Modal):
@@ -205,9 +221,16 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
                 if add:
                     result = await admin_add(guild_id, target_id, n, actor_id=inter.user.id, reason=reason)
                 else:
-                    # Si n > solde : seul le solde disponible est retiré (pas de dette).
-                    # Si le solde est à 0 : EcoError, rien n'est écrit.
+                    # Refus (rien n'est écrit) si le solde est à 0 ou inférieur au montant.
                     result = await admin_remove(guild_id, target_id, n, actor_id=inter.user.id, reason=reason)
+            except InsufficientBalanceError as exc:
+                cfg = await load_eco_config(guild_id)
+                await inter.response.send_message(view=error_container(
+                    f"Impossible de retirer **{money(exc.requested, cfg)}** : <@{target_id}> "
+                    f"n'a que **{money(exc.balance, cfg)}**.\n"
+                    f"-# ➥ Saisis un montant inférieur ou égal à {money(exc.balance, cfg)}."
+                ), ephemeral=True, allowed_mentions=NO_PING)
+                return
             except EcoError as exc:
                 await inter.response.send_message(view=error_container(str(exc)), ephemeral=True)
                 return
@@ -219,6 +242,18 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
                 )
                 return
             await _rerender(inter, guild_id, target_id, bot, author_id)
+
+            # Confirmation (en plus du log) : visible uniquement par l'admin.
+            cfg = await load_eco_config(guild_id)
+            verb = "ajouté à" if add else "retiré à"
+            try:
+                await inter.followup.send(view=success_container(
+                    f"**{money(abs(result.amount_applied), cfg)}** {verb} <@{target_id}>.\n"
+                    f"-# ➥ Solde : {money(result.old_balance, cfg)} ➜ **{money(result.new_balance, cfg)}**"
+                ), ephemeral=True, allowed_mentions=NO_PING)
+            except discord.HTTPException:
+                pass
+
             if inter.guild is not None:
                 await log_admin_change(inter.guild, result, actor_id=inter.user.id, reason=reason)
 

@@ -55,7 +55,7 @@ async def eco_inventaire(interaction: discord.Interaction, membre: Optional[disc
 
     try:
         view = await build_inventory_view(interaction.guild, target, interaction.user.id)
-        await interaction.followup.send(view=view, ephemeral=True)
+        await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     except Exception:
         log.exception("[ECO_INVENTAIRE] Affichage échoué (guild=%s, target=%s)", interaction.guild.id, target.id)
         await interaction.followup.send(view=error_container("Impossible d'afficher l'**inventaire**."), ephemeral=True)

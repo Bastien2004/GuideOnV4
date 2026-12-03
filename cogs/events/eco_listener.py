@@ -22,6 +22,8 @@ import discord
 from discord.ext import commands
 
 from utils.managers.eco_log_manager import handle_departure, reconcile_departures
+from utils.managers.eco_manager import guild_ids_with_balances
+from utils.managers.eco_shop_manager import guild_ids_with_active_purchases
 
 log = logging.getLogger(__name__)
 
@@ -41,8 +43,15 @@ class EcoListener(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self) -> None:
+        # Seulement les serveurs qui ont des données économie (2 requêtes au
+        # lieu de 2 par serveur où le bot est présent).
+        try:
+            concerned = await guild_ids_with_balances() | await guild_ids_with_active_purchases()
+        except Exception:
+            log.exception("[ECO] Lecture des serveurs à rattraper échouée")
+            return
         total = 0
-        for guild in list(self.bot.guilds):
+        for guild in [g for g in self.bot.guilds if g.id in concerned]:
             try:
                 total += await reconcile_departures(guild)
             except Exception:

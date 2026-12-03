@@ -53,7 +53,7 @@ async def eco_articles(interaction: discord.Interaction) -> None:
 
     try:
         view = await create_articles_view(interaction.guild, interaction.user.id, interaction.client)
-        await interaction.followup.send(view=view, ephemeral=True)
+        await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     except Exception:
         log.exception("[ECO_ARTICLES] Ouverture de l'interface échouée (guild=%s)", interaction.guild.id)
         await interaction.followup.send(view=error_container("Impossible d'ouvrir la gestion de la **boutique**."), ephemeral=True)

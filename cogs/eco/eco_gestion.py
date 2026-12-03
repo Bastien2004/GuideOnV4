@@ -68,7 +68,8 @@ async def eco_gestion(interaction: discord.Interaction, membre: discord.Member) 
             author_id=interaction.user.id,
             bot=interaction.client,
         )
-        await interaction.followup.send(view=view, ephemeral=True)
+        # Mentions affichées sans notification (même pour l'admin qui consulte).
+        await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:
         log.exception("[ECO_GESTION] Ouverture de l'interface échouée (guild=%s, target=%s)", interaction.guild.id, membre.id)

@@ -61,12 +61,21 @@ class EcoShopListener(commands.Cog):
             return
 
         guild = self.bot.get_guild(purchase["guild_id"])
-        member = guild.get_member(purchase["user_id"]) if guild else None
         role = guild.get_role(purchase["role_id"]) if guild else None
-        if guild is None or member is None or role is None:
-            # Bot plus sur le serveur, membre parti ou rôle supprimé : rien à retirer.
+        if guild is None or role is None:
+            # Bot plus sur le serveur ou rôle supprimé : rien à retirer.
             await end_purchase(purchase["id"], "expired")
             return
+        member = guild.get_member(purchase["user_id"])
+        if member is None:
+            # Absent du cache ≠ parti : on demande à Discord avant d'abandonner.
+            try:
+                member = await guild.fetch_member(purchase["user_id"])
+            except discord.NotFound:
+                await end_purchase(purchase["id"], "expired")
+                return
+            except discord.HTTPException:
+                return  # erreur passagère : on réessaiera au prochain passage
 
         removed = True
         if role in member.roles and not await role_still_owed(

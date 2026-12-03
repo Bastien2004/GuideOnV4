@@ -97,7 +97,7 @@ class EcoPayConfirmView(BaseLayoutView):
 
     async def _finish(self, interaction: Interaction, view: discord.ui.View) -> None:
         self.stop()
-        await interaction.response.edit_message(view=view)
+        await interaction.response.edit_message(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     async def _on_cancel(self, interaction: Interaction) -> None:
         if self._handled:
@@ -147,7 +147,7 @@ class EcoPayConfirmView(BaseLayoutView):
             dm_ok = False
         if not dm_ok:
             try:
-                await interaction.edit_original_response(view=self._success_view(result, cfg, dm_failed=True))
+                await interaction.edit_original_response(view=self._success_view(result, cfg, dm_failed=True), allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 pass
 
