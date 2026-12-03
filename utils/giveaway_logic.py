@@ -49,8 +49,6 @@ _pending_refresh: dict[str, asyncio.Task] = {}
 # ============================================================
 
 GIVEAWAY_EMOJI = "<:giveaway:1495444416696156365>"
-# Réaction des anciens giveaways (entry_mode="reaction") : c'est 🎉 qui a été
-# posé sur leurs messages, ne pas la remplacer par l'emoji personnalisé.
 REACTION_EMOJI = "🎉"
 
 

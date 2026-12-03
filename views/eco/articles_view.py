@@ -1,26 +1,5 @@
 """
-views/eco/articles_view.py — Gestion des articles de la boutique (/eco articles, admin).
-
-Écran principal : liste des articles (visible / masqué / incomplet), menu
-« Modifier un article » et menu « Ajouter un article » (choix du type,
-puis fenêtre de saisie). Un nouvel article est créé MASQUÉ : l'admin
-règle le stock, etc. dans l'éditeur, puis clique « Publier ».
-
-Fenêtres de saisie (modals) avec menus intégrés :
-  - création d'un rôle / rôle temporaire : le RÔLE DONNÉ se choisit
-    directement dans la fenêtre (menu de rôles) ;
-  - création d'un boost : la CIBLE (daily / EXP) se choisit dans la fenêtre ;
-  - bouton « Rôles » de l'éditeur : rôle donné + rôle requis dans une
-    seule fenêtre (vider le menu « rôle requis » le retire).
-
-Éditeur d'un article : infos, réglage propre au type (multiplicateur et
-cible du boost, objet utilisable ou non), rôles, stock, limite par membre,
-publier / masquer, supprimer. Chaque modification est journalisée dans le
-salon des logs économie.
-
-Chaque nouvel écran remplace le précédent sur le même message : l'ancien
-est arrêté (cf. _show), sinon son expiration (10 min) réafficherait par-
-dessus une vieille version désactivée de l'interface.
+views/eco/articles_view.py — Gestion des articles de la boutique (admin).
 """
 
 from __future__ import annotations
@@ -66,11 +45,21 @@ from views.eco.shop_common import boost_label, item_effect, item_title, role_tex
 
 log = logging.getLogger(__name__)
 
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
 EMOJI_EDIT = "<:modifier:1495444144712192003>"
 EMOJI_SUPP = "<:supprimer:1495444051623809075>"
 EMOJI_BACK = "<:retour:1515658955190308995>"
 EMOJI_VALIDER = "<:valider:1495444292867723284>"
 EMOJI_ANNULER = "<:annuler:1495444256754761979>"
+
+
+# ============================================================
+# ⚙️ Paramètres
+# ============================================================
 
 TYPE_DESCRIPTIONS = {
     "role": "Rôle donné à l'achat, gardé",
@@ -100,7 +89,6 @@ def _guard(author_id: Optional[int]):
     return check
 
 
-# Écran actuellement affiché sur chaque message (pour arrêter le précédent).
 _CURRENT: "OrderedDict[int, discord.ui.View]" = OrderedDict()
 _CURRENT_MAX = 500
 
@@ -110,7 +98,7 @@ async def _show(interaction: Interaction, view) -> None:
     if message is not None and getattr(message, "id", None) is not None:
         previous = _CURRENT.pop(message.id, None)
         if previous is not None and previous is not view:
-            previous.stop()  # plus d'expiration qui écraserait le nouvel écran
+            previous.stop()
         if isinstance(view, discord.ui.View):
             _CURRENT[message.id] = view
             while len(_CURRENT) > _CURRENT_MAX:
@@ -122,7 +110,6 @@ async def _show(interaction: Interaction, view) -> None:
 
 
 def remember_view(message, view) -> None:
-    """À appeler après l'envoi du premier écran (cf. cogs/eco/eco_articles.py)."""
     if message is not None and getattr(message, "id", None) is not None:
         _CURRENT[message.id] = view
 
@@ -136,12 +123,7 @@ async def _error(interaction: Interaction, message: str) -> None:
 # ============================================================
 
 class FormModal(discord.ui.Modal):
-    """Fenêtre de saisie : fields = [(clé, Label), …].
-
-    Chaque Label contient un champ texte, un menu de rôles ou un menu de
-    choix. Valeurs transmises à on_submit : texte (str), rôles (list[int]),
-    choix (list[str]).
-    """
+    """Fenêtre de saisie."""
 
     def __init__(self, title: str, fields: list[tuple[str, discord.ui.Label]],
                  on_submit: Callable[[Interaction, dict], Awaitable[None]]):
