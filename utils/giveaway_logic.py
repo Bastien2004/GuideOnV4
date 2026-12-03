@@ -152,19 +152,10 @@ def entry_weight(member: discord.Member, giveaway: dict) -> int:
 # 🎲 Tirage
 # ======================================================
 
-async def draw_winners(
-    guild: discord.Guild, giveaway: dict, pool: list[int], count: int,
-    *, exclude: Optional[set[int]] = None,
-) -> list[int]:
-    """Tire `count` gagnants parmi `pool`.
+async def draw_winners(guild: discord.Guild, giveaway: dict, pool: list[int], count: int,
+    *, exclude: Optional[set[int]] = None) -> list[int]:
+    """Tire le ou les gagnants."""
 
-    - Ordre aléatoire pondéré (chaque membre a `entry_weight()` chances ;
-      méthode Efraimidis–Spirakis : clé = u^(1/poids), tri décroissant).
-    - Chaque candidat est revérifié dans cet ordre (toujours sur le serveur,
-      pas blacklisté, conditions toujours remplies) jusqu'à obtenir `count`
-      gagnants : un membre parti ou blacklisté après avoir participé ne
-      peut plus gagner (audit n°1).
-    """
     if count <= 0:
         return []
     exclude = exclude or set()
@@ -195,8 +186,8 @@ async def draw_winners(
 # ======================================================
 
 async def refresh_panel_now(guild: discord.Guild, giveaway_id: str) -> None:
-    """Met à jour le panneau public immédiatement (sans re-télécharger le
-    message : PartialMessage)."""
+    """Met à jour le panneau public immédiatement."""
+
     from views.giveaway.panel_view import build_giveaway_panel
 
     data = await get_giveaway(giveaway_id)
@@ -213,9 +204,8 @@ async def refresh_panel_now(guild: discord.Guild, giveaway_id: str) -> None:
 
 
 def schedule_panel_refresh(guild: discord.Guild, giveaway_id: str, delay: float = PANEL_REFRESH_DELAY) -> None:
-    """Programme une mise à jour du panneau dans `delay` secondes. Les
-    demandes suivantes pendant ce délai sont regroupées en une seule
-    modification (avant : 1 GET + 1 PATCH à chaque clic — audit n°3)."""
+    """Programme une mise à jour du panneau dans `delay` secondes."""
+    
     task = _pending_refresh.get(giveaway_id)
     if task is not None and not task.done():
         return

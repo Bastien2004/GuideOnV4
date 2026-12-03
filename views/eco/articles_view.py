@@ -1,16 +1,5 @@
 """
-views/eco/articles_view.py — Gestion des articles de la boutique (/eco articles, admin).
-
-Écran principal : liste des articles (visible / masqué / incomplet), menu
-« Modifier un article » et menu « Ajouter un article » (choix du type,
-puis fenêtre de saisie). Un nouvel article est créé MASQUÉ : l'admin
-règle le rôle, le stock, etc. dans l'éditeur, puis clique « Publier ».
-
-Éditeur d'un article : infos (nom, prix, emoji, description, durée),
-réglage propre au type (rôle donné, multiplicateur du boost, objet
-utilisable ou non), stock, limite par membre, rôle requis, publier /
-masquer, supprimer. Chaque modification est journalisée dans le salon des
-logs économie.
+views/eco/articles_view.py — Gestion des articles de la boutique (admin)
 """
 
 from __future__ import annotations
@@ -519,4 +508,3 @@ def _cb_back(guild, author_id, bot):
             return
         await _show(interaction, await create_articles_view(guild, author_id, bot))
     return cb
-
