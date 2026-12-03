@@ -537,8 +537,10 @@ async def bienvenue_update(payload: BienvenueUpdate, ctx: GuildCtx = Depends(gui
 
     for kind in ("arrive", "depart"):
         key = f"{kind}_channel_id"
-        if key in data:
-            data[key] = _opt_text_channel(ctx, data[key], f"Salon {kind}")
+        if key in data and data[key] is not None:
+            # Format embed + image par défaut : il faut aussi « Intégrer des liens » et « Joindre des fichiers ».
+            data[key] = _text_channel(ctx, data[key], label=f"Salon {kind}",
+                                      perms=("view_channel", "send_messages", "embed_links", "attach_files")).id
 
         key = f"{kind}_image_url"
         if key in data:
@@ -590,7 +592,13 @@ async def autorole_update(payload: AutoRoleUpdate, ctx: GuildCtx = Depends(guild
         key = f"role_id_{i}"
         if key in data and data[key] is not None:
             # le bot doit pouvoir donner ce rôle : pas @everyone, pas un rôle de bot, et sous le rôle du bot
-            data[key] = _role(ctx, data[key], label=f"Rôle automatique {i}", assignable=True).id
+            role = _role(ctx, data[key], label=f"Rôle automatique {i}", assignable=True)
+            from utils.invite_rewards import dangerous_permissions
+            dangerous = dangerous_permissions(role)
+            if dangerous:
+                raise _fail(422, f"Rôle automatique {i} : ce rôle donne des permissions sensibles "
+                                 f"({', '.join(dangerous)}) à tous les nouveaux membres.")
+            data[key] = role.id
 
     if data.get("role_id_3"):
         _require_gold(ctx, "Le 3e rôle automatique")

@@ -235,7 +235,7 @@ class EcoShopView(BaseLayoutView):
         problem = await purchase_problem(self.guild, self.member, item, self.balance, cfg)
         c = self._frame(f"# {item_title(item)}")
         
-        c.add_item(TextDisplay({item_effect(item, self.guild)}))
+        c.add_item(TextDisplay(item_effect(item, self.guild)))
         if item.get("description"):
             c.add_item(TextDisplay(safe_text(item["description"])))
         lines = [f"💰 **Prix** : {money(item['price'], cfg)}"]

@@ -22,7 +22,8 @@ from utils.bienvenue_render import (
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container, send_ephemeral
 from utils.db.models.bienvenue import BienvenueFormat
-from utils.managers.bienvenue_manager import load_bienvenue_config, reset_bienvenue_config, save_bienvenue_config
+from utils.managers.bienvenue_manager import load_bienvenue_config, save_bienvenue_config
+from utils.perm_admin import is_admin
 from views._components.base_view import BaseLayoutView
 from views._components.select_page import SelectPageView
 from views._components.text_modal import TextModal
@@ -38,8 +39,9 @@ log = logging.getLogger(__name__)
 VARIABLES_HELP_SHORT = "Vous disposez de **plusieurs variables** pour __personnaliser__\nvos **message** de __bienvenue__ et de __départ__."
 
 VARIABLES_FULL = [
-    ("{user}", "Nom Discord du membre."),
+    ("{user}", "Nom affiché du membre (comme {display_name})."),
     ("{display_name}", "Nom d'affichage du membre."),
+    ("{username}", "Nom d'utilisateur Discord du membre (ex : paul_62)."),
     ("{mention}", "Mention du membre (@membre)."),
     ("{id}", "ID Discord du membre."),
     ("{member_created_at}", "Date de création du compte Discord (JJ/MM/AAAA)."),
@@ -93,6 +95,17 @@ class BienvenueView(BaseLayoutView):
         self.gold = gold
         self.page = page
         self._build()
+
+
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        """Auteur de la commande (cf. BaseLayoutView) ET toujours administrateur."""
+        if not await super().interaction_check(interaction):
+            return False
+        if not is_admin(interaction):
+            await send_ephemeral(interaction, error_container(
+                "Vous devez être **Administrateur** pour effectuer cette **action**."))
+            return False
+        return True
 
 
     async def _rerender(self, interaction: Interaction, *, page: Optional[str] = None) -> None:
@@ -279,12 +292,6 @@ class BienvenueView(BaseLayoutView):
         await self._rerender(interaction)
 
 
-    async def _cb_reset(self, interaction: Interaction) -> None:
-        """Réinitialise la config bienvenue."""
-        await reset_bienvenue_config(self.guild.id)
-        await self._rerender(interaction, page="main")
-
-
     async def _cb_gold_lock(self, interaction: Interaction) -> None:
         """Affiche un message d'erreur si le serveur n'est pas Gold+."""
         await send_gold_error(interaction)
@@ -401,8 +408,17 @@ class BienvenueView(BaseLayoutView):
             channel = inter.guild.get_channel(channel_id) if inter.guild else None
             if isinstance(channel, discord.TextChannel):
                 perms = channel.permissions_for(inter.guild.me)
-                if not (perms.send_messages and perms.view_channel):
-                    return f"Je ne peux pas écrire dans {channel.mention}."
+                missing = [label for ok, label in (
+                    (perms.view_channel, "Voir le salon"),
+                    (perms.send_messages, "Envoyer des messages"),
+                    (perms.embed_links, "Intégrer des liens"),
+                    (perms.attach_files, "Joindre des fichiers"),
+                ) if not ok]
+                if missing:
+                    return (
+                        f"Il me manque des permissions dans {channel.mention} : **{', '.join(missing)}**.\n"
+                        "-# « Intégrer des liens » et « Joindre des fichiers » servent au format embed et à son image."
+                    )
             return None
 
         async def _on_save(channel_id: int) -> None:

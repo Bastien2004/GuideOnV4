@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+from urllib.parse import urlparse
 
 import discord
 from discord.ui import Container, LayoutView, Separator, TextDisplay
@@ -16,7 +17,7 @@ WELCOME_IMAGE_PATH = os.path.join("source", "bvn_bot.webp")
 WELCOME_IMAGE_FILENAME = "bvn_bot.webp"
 
 _EMBED_COLOR = discord.Color.blurple()
-_IMG_RE = re.compile(r"^https?://.+\.(png|jpe?g|gif|webp)(\?.*)?$", re.IGNORECASE)
+_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 _CDN_HOSTS = ("cdn.discordapp.com", "media.discordapp.net", "imgur.com", "i.imgur.com")
 
 
@@ -25,27 +26,58 @@ _CDN_HOSTS = ("cdn.discordapp.com", "media.discordapp.net", "imgur.com", "i.imgu
 # ============================================================
 
 def is_valid_image_url(url: str) -> bool:
-    """Valide une URL d'image."""
-    if not url:
+    """Valide une URL d'image : HTTPS, et soit un lien Discord/Imgur, soit un
+    chemin qui finit par .png/.jpg/.jpeg/.gif/.webp.
+
+    Le nom de domaine est lu correctement (avant : « imgur.com » n'importe où
+    dans l'URL suffisait, ex. https://site-quelconque/?imgur.com).
+    """
+    if not url or any(c.isspace() for c in url):
         return False
-    if _IMG_RE.match(url):
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        return False
+    if host in _CDN_HOSTS:
         return True
-    return url.startswith("https://") and any(h in url for h in _CDN_HOSTS)
+    return parsed.path.lower().endswith(_IMG_EXT)
+
+
+def _safe(text: str) -> str:
+    """Texte venant d'un membre (pseudo) ou du serveur : markdown et mentions neutralisés."""
+    return discord.utils.escape_mentions(discord.utils.escape_markdown(text or ""))
 
 
 def render_template(template: str, *, member: discord.Member, guild: discord.Guild) -> str:
-    """Remplace les variables du template."""
-    return (
-        (template or "")
-        .replace("{user}", member.display_name)
-        .replace("{display_name}", member.display_name)
-        .replace("{mention}", member.mention)
-        .replace("{id}", str(member.id))
-        .replace("{member_created_at}", member.created_at.strftime("%d/%m/%Y"))
-        .replace("{server}", guild.name)
-        .replace("{member_count}", str(guild.member_count or 0))
-        .replace("{guild_created_at}", guild.created_at.strftime("%d/%m/%Y"))
-    )
+    """Remplace les variables du message.
+
+    Les pseudos et le nom du serveur sont ÉCHAPPÉS : un membre qui s'appelle
+    « @everyone » ou « **…** » ne peut ni pinger ni casser la mise en forme.
+    Remplacement en une seule passe : un pseudo qui contient « {mention} »
+    n'est pas remplacé à son tour.
+    """
+    values = {
+        "{user}": _safe(member.display_name),
+        "{display_name}": _safe(member.display_name),
+        "{username}": _safe(getattr(member, "name", member.display_name)),
+        "{mention}": member.mention,
+        "{id}": str(member.id),
+        "{member_created_at}": member.created_at.strftime("%d/%m/%Y"),
+        "{server}": _safe(guild.name),
+        "{member_count}": str(guild.member_count or 0),
+        "{guild_created_at}": guild.created_at.strftime("%d/%m/%Y"),
+    }
+    pattern = re.compile("|".join(re.escape(k) for k in values))
+    return pattern.sub(lambda m: values[m.group(0)], template or "")
+
+
+def announcement_mentions(member: discord.abc.Snowflake, *, arrival: bool) -> discord.AllowedMentions:
+    """Seul le nouveau membre peut être notifié (arrivée). Jamais @everyone ni
+    les rôles, même s'ils sont écrits dans le message ; personne au départ."""
+    return discord.AllowedMentions(everyone=False, roles=False, users=[member] if arrival else False)
 
 
 def resolve_image_url(guild_id: int, custom_url: str | None) -> str | None:
@@ -55,8 +87,13 @@ def resolve_image_url(guild_id: int, custom_url: str | None) -> str | None:
     return None
 
 
-def build_bienvenue_embed(rendered: str, *, kind: str, custom_image_url: str | None = None) -> tuple[discord.Embed, discord.File | None]:
-    """Construit la version embed d'arrivée/départ."""
+def build_bienvenue_embed(rendered: str, *, kind: str, custom_image_url: str | None = None,
+                          default_image: bool = True) -> tuple[discord.Embed, discord.File | None]:
+    """Construit la version embed d'arrivée/départ.
+
+    default_image=False : pas d'image par défaut (le bot n'a pas la permission
+    « Joindre des fichiers » dans le salon).
+    """
 
     title = "👋 Bienvenue" if kind == "arrivee" else "👋 Au revoir"
 
@@ -66,7 +103,7 @@ def build_bienvenue_embed(rendered: str, *, kind: str, custom_image_url: str | N
     file: discord.File | None = None
     if custom_image_url:
         embed.set_image(url=custom_image_url)
-    elif os.path.exists(WELCOME_IMAGE_PATH):
+    elif default_image and os.path.exists(WELCOME_IMAGE_PATH):
         file = discord.File(WELCOME_IMAGE_PATH, filename=WELCOME_IMAGE_FILENAME)
         embed.set_image(url=f"attachment://{WELCOME_IMAGE_FILENAME}")
 

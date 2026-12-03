@@ -11,6 +11,7 @@ import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, LayoutView, Section, Separator, TextDisplay
 
+from utils.autorole_logic import autorole_role_problem
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -85,6 +86,11 @@ async def create_autorole_view(guild_id: int, bot, author_id: Optional[int] = No
         else:
             if role:
                 role_display = role.mention
+                # Rôle configuré mais plus attribuable (hiérarchie changée, permissions…) :
+                # l'admin le voit ici au lieu de seulement dans la console.
+                problem = autorole_role_problem(guild, role)
+                if problem:
+                    role_display += f"\n-# ⚠️ **Non attribué** : {problem.splitlines()[0]}"
             elif role_id:
                 role_display = "<:erreur:1495443907281031359> **Rôle supprimé**"
             else:
@@ -188,20 +194,11 @@ async def _validate_role_selection(interaction: Interaction, role_id: int) -> Op
     """Vérification de sécurité pour un rôle (hiérarchie + type)."""
 
     guild = interaction.guild
-    role = guild.get_role(role_id) if guild else None
-    if role is None:
+    if guild is None:
         return "Rôle introuvable sur ce serveur."
-
-    if role.position >= guild.me.top_role.position:
-        return (
-            "Ce rôle est au-dessus ou au même niveau que mon rôle.\n"
-            "-# Placez mon rôle plus haut dans la hiérarchie."
-        )
-
-    if role.is_default() or role.is_bot_managed() or role.is_integration():
-        return "Ce type de rôle ne peut pas être utilisé."
-
-    return None
+    # Hiérarchie, @everyone, rôles gérés (Booster, bots, intégrations) et
+    # rôles porteurs de permissions sensibles (cf. utils/autorole_logic.py).
+    return autorole_role_problem(guild, guild.get_role(role_id))
 
 
 def _cb_set_role(guild_id, bot, author_id, key, emoji, label):

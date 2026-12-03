@@ -3,7 +3,9 @@ utils/db/models/autorole.py — Configuration du système d'auto-rôle par serve
 """
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Boolean
+from datetime import datetime
+
+from sqlalchemy import BigInteger, Boolean, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 
 from utils.db.base import Base, TimestampMixin
@@ -21,6 +23,12 @@ class AutoRoleConfig(Base, TimestampMixin):
     role_id_1: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     role_id_2: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     role_id_3: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    # Dernier moment où le bot était en ligne avec l'auto-rôle actif (mis à
+    # jour toutes les 2 min). Au démarrage, les membres arrivés APRÈS ce
+    # moment (pendant la coupure) reçoivent leurs rôles. None = pas encore
+    # de référence : pas de rattrapage (le script one-shot s'en charge).
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def to_dict(self) -> dict:
         """Retourne le squelette de configuration auto-rôle. """
