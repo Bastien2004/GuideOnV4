@@ -172,6 +172,9 @@ CATEGORIES: dict[str, dict] = {
                 ("eco gestion",          "🛠️ Ajuste le solde d'un membre"),
                 ("eco leaderboard",      "🏆 Affiche le classement d'argent du serveur"),
                 ("eco pay",              "💸 Fais un don d'argent à un membre"),
+                ("eco shop",             "🛒 Affiche la boutique du serveur"),
+                ("eco inventaire",       "🎒 Affiche tes achats de la boutique"),
+                ("eco articles",         "🛒 Gère les articles de la boutique"),
             ],
         },
     "rappel": {

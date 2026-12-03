@@ -66,6 +66,8 @@ class EcoTransactionType(str, enum.Enum):
     MEMBER_LEFT = "member_left"  # départ du serveur : solde remis à 0
     TRANSFER_OUT = "transfer_out"  # /eco pay : don envoyé (amount < 0)
     TRANSFER_IN = "transfer_in"    # /eco pay : don reçu (amount > 0)
+    SHOP_PURCHASE = "shop_purchase"  # /eco shop : achat (amount < 0)
+    SHOP_REFUND = "shop_refund"      # /eco shop : remboursement (rôle impossible à donner)
 
 
 class EcoConfig(Base, TimestampMixin):

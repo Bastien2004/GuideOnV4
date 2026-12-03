@@ -26,17 +26,17 @@ from utils.managers.eco_manager import EcoMutationResult, find_departed, load_ec
 log = logging.getLogger(__name__)
 
 
-async def send_eco_log(guild: discord.Guild, title: str, lines: list[str], *, cfg: Optional[dict] = None) -> None:
-    """Envoie un log économie dans le salon configuré (ne lève jamais)."""
+async def send_eco_log(guild: discord.Guild, title: str, lines: list[str], *, cfg: Optional[dict] = None) -> bool:
+    """Envoie un log économie dans le salon configuré (ne lève jamais). True si envoyé."""
     try:
         cfg = cfg or await load_eco_config(guild.id)
         channel_id = cfg.get("log_channel_id")
         if not channel_id:
-            return
+            return False
         channel = guild.get_channel(channel_id)
         if channel is None or not hasattr(channel, "send"):
             log.warning("[ECO_LOG] Salon de logs %s introuvable (guild=%s)", channel_id, guild.id)
-            return
+            return False
 
         view = LayoutView(timeout=None)
         container = Container()
@@ -48,10 +48,12 @@ async def send_eco_log(guild: discord.Guild, title: str, lines: list[str], *, cf
         view.add_item(container)
 
         await channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+        return True
     except discord.HTTPException:
         log.warning("[ECO_LOG] Envoi impossible (guild=%s)", guild.id)
     except Exception:
         log.exception("[ECO_LOG] Erreur inattendue (guild=%s)", guild.id)
+    return False
 
 
 async def log_admin_change(
@@ -76,13 +78,15 @@ async def log_admin_change(
     await send_eco_log(guild, title, lines, cfg=cfg)
 
 
-async def log_departure(guild: discord.Guild, user_id: int, lost: int) -> None:
-    """Membre parti du serveur : solde remis à 0."""
+async def log_departure(guild: discord.Guild, user_id: int, lost: int, items_lost: int = 0) -> None:
+    """Membre parti du serveur : solde remis à 0, inventaire perdu."""
     cfg = await load_eco_config(guild.id)
     lines = [
         f"**Membre** : <@{user_id}> (`{user_id}`)",
         f"**Solde perdu** : {money(lost, cfg)}",
     ]
+    if items_lost:
+        lines.append(f"**Inventaire perdu** : {items_lost} article(s)")
     await send_eco_log(guild, "🚪 Départ du serveur", lines, cfg=cfg)
 
 
@@ -109,10 +113,15 @@ async def log_config_change(guild: discord.Guild, actor_id: int, change: str) ->
 # ============================================================
 
 async def handle_departure(guild: discord.Guild, user_id: int) -> int:
-    """Remet à 0 le solde d'un membre parti et le journalise. Renvoie le montant perdu."""
+    """Remet à 0 le solde d'un membre parti, vide son inventaire et le journalise.
+
+    Renvoie le montant perdu.
+    """
+    from utils.managers.eco_shop_manager import clear_member_purchases
     lost = await wipe_member(guild.id, user_id)
-    if lost:
-        await log_departure(guild, user_id, lost)
+    items_lost = await clear_member_purchases(guild.id, user_id)
+    if lost or items_lost:
+        await log_departure(guild, user_id, lost, items_lost)
     return lost
 
 
@@ -132,11 +141,15 @@ async def reconcile_departures(guild: discord.Guild) -> int:
     """
     if not member_cache_complete(guild):
         return 0
-    departed = await find_departed(guild.id, (m.id for m in guild.members))
+    from utils.managers.eco_shop_manager import clear_member_purchases, users_with_active_purchases
+    present = {m.id for m in guild.members}
+    departed = set(await find_departed(guild.id, present))
+    departed |= {uid for uid in await users_with_active_purchases(guild.id) if uid not in present}
     wiped = []
-    for user_id in departed:
+    for user_id in sorted(departed):
         lost = await wipe_member(guild.id, user_id)
-        if lost:
+        items_lost = await clear_member_purchases(guild.id, user_id)
+        if lost or items_lost:
             wiped.append((user_id, lost))
     if wiped:
         await log_offline_departures(guild, wiped)
@@ -160,3 +173,66 @@ async def log_transfer(guild: discord.Guild, result, *, message: Optional[str] =
     if message:
         lines.append(f"**Message** : {discord.utils.escape_markdown(message)}")
     await send_eco_log(guild, "💸 Don entre membres", lines, cfg=cfg)
+
+
+# ============================================================
+# 🛒 Boutique
+# ============================================================
+
+def _item_title(name: str, emoji: Optional[str]) -> str:
+    safe = discord.utils.escape_markdown(name)
+    return f"{emoji} {safe}" if emoji else safe
+
+
+async def log_purchase(guild: discord.Guild, user_id: int, result) -> None:
+    """Achat en boutique. `result` : eco_shop_manager.PurchaseResult."""
+    cfg = await load_eco_config(guild.id)
+    p = result.purchase
+    lines = [
+        f"**Membre** : <@{user_id}> (`{user_id}`)",
+        f"**Article** : {_item_title(p['item_name'], p['item_emoji'])}",
+        f"**Prix** : {money(p['price'], cfg)}",
+        f"**Solde** : {money(result.old_balance, cfg)} ➜ **{money(result.new_balance, cfg)}**",
+    ]
+    if p.get("role_id"):
+        lines.append(f"**Rôle** : <@&{p['role_id']}>")
+    if p.get("expires_at"):
+        lines.append(f"**Fin** : <t:{int(p['expires_at'].timestamp())}:f>")
+    await send_eco_log(guild, "🛒 Achat en boutique", lines, cfg=cfg)
+
+
+async def log_refund(guild: discord.Guild, user_id: int, purchase: dict, reason: str) -> None:
+    cfg = await load_eco_config(guild.id)
+    lines = [
+        f"**Membre** : <@{user_id}> (`{user_id}`)",
+        f"**Article** : {_item_title(purchase['item_name'], purchase['item_emoji'])}",
+        f"**Remboursé** : {money(purchase['price'], cfg)}",
+        f"**Raison** : {reason}",
+    ]
+    await send_eco_log(guild, "↩️ Achat remboursé", lines, cfg=cfg)
+
+
+async def log_item_use(guild: discord.Guild, user_id: int, purchase: dict) -> bool:
+    """Un membre utilise un objet : demande envoyée au staff. False si aucun salon."""
+    lines = [
+        f"**Membre** : <@{user_id}> (`{user_id}`)",
+        f"**Objet utilisé** : {_item_title(purchase['item_name'], purchase['item_emoji'])}",
+        f"-# Achat n°{purchase['id']} · à traiter par le staff.",
+    ]
+    return await send_eco_log(guild, "📦 Utilisation d'un objet", lines)
+
+
+async def log_role_expired(guild: discord.Guild, purchase: dict, *, removed: bool) -> None:
+    lines = [
+        f"**Membre** : <@{purchase['user_id']}> (`{purchase['user_id']}`)",
+        f"**Article** : {_item_title(purchase['item_name'], purchase['item_emoji'])}",
+        f"**Rôle** : <@&{purchase['role_id']}>",
+    ]
+    if not removed:
+        lines.append("⚠️ Je n'ai pas pu retirer le rôle : à retirer à la main.")
+    await send_eco_log(guild, "⏳ Rôle temporaire terminé", lines)
+
+
+async def log_shop_change(guild: discord.Guild, actor_id: int, change: str) -> None:
+    """Création / modification / suppression d'un article (/eco articles)."""
+    await send_eco_log(guild, "🛒 Boutique modifiée", [f"**Par** : <@{actor_id}>", change])

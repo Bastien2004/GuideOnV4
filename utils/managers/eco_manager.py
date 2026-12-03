@@ -75,6 +75,7 @@ class EcoMutationResult:
     old_balance: int
     new_balance: int
     amount_applied: int  # delta réellement appliqué (peut différer du montant demandé, cf. clamp à 0)
+    multiplier: int = 1  # /eco daily : boost de la boutique appliqué (1 = aucun)
 
 
 @dataclass
@@ -474,10 +475,14 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
     """/eco daily : crédite daily_amount (config du serveur) si le cooldown glissant
     de 24h depuis la dernière réclamation est écoulé.
 
+    Un boost actif acheté en boutique multiplie le montant (cf.
+    eco_shop_manager.active_boost_multiplier).
+
     Lève DailyCooldownError (avec le temps restant) si trop tôt.
     """
+    from utils.managers.eco_shop_manager import active_boost_multiplier  # import local : évite un import circulaire
+
     config = await load_eco_config(guild_id)
-    daily_amount = config["daily_amount"]
 
     async with _get_lock(guild_id):
         async with get_session() as session:
@@ -489,6 +494,8 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
                 if elapsed < DAILY_COOLDOWN:
                     raise DailyCooldownError(DAILY_COOLDOWN - elapsed)
 
+            multiplier = await active_boost_multiplier(session, guild_id, user_id)
+            daily_amount = config["daily_amount"] * multiplier
             old_balance = row.balance
             new_balance = old_balance + daily_amount
             row.balance = new_balance
@@ -501,10 +508,10 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
                 amount=daily_amount,
                 balance_after=new_balance,
                 actor_id=None,
-                reason=None,
+                reason=f"Boost x{multiplier}" if multiplier > 1 else None,
             )
 
-    return EcoMutationResult(guild_id, user_id, old_balance, new_balance, daily_amount)
+    return EcoMutationResult(guild_id, user_id, old_balance, new_balance, daily_amount, multiplier)
 
 
 # ============================================================

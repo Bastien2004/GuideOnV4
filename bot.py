@@ -265,6 +265,10 @@ class GuideONBot(commands.Bot):
         from cogs.eco.eco_balance import eco_balance
         from cogs.eco.eco_leaderboard import eco_leaderboard
         from cogs.eco.eco_daily import eco_daily
+        from cogs.eco.eco_pay import eco_pay
+        from cogs.eco.eco_shop import eco_shop
+        from cogs.eco.eco_inventaire import eco_inventaire
+        from cogs.eco.eco_articles import eco_articles
 
         # ── IMPORT QR ──
         from cogs.qr.generate import qr_generate
@@ -381,7 +385,7 @@ class GuideONBot(commands.Bot):
 
         # 💰 ── ECONOMIE ──
         groupECO = groupeECO()
-        for cmd in [eco_config, eco_gestion, eco_balance, eco_leaderboard, eco_daily]:
+        for cmd in [eco_config, eco_gestion, eco_balance, eco_leaderboard, eco_daily, eco_pay, eco_shop, eco_inventaire, eco_articles]:
             groupECO.add_command(cmd)
 
         # 🕐 ── RAPPEL ──
