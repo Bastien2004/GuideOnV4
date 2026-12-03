@@ -289,6 +289,16 @@ async def claim_end(giveaway_id: str) -> bool:
         return (res.rowcount or 0) == 1
 
 
+async def release_end(giveaway_id: str) -> None:
+    """Annule un claim_end() quand la clôture a échoué AVANT l'enregistrement
+    des gagnants : le giveaway repasse « en cours » et la boucle de clôture
+    réessaiera au passage suivant (sinon il restait terminé sans gagnant)."""
+    async with get_session() as session:
+        await session.execute(
+            update(Giveaway).where(Giveaway.id == giveaway_id).values(ended=False)
+        )
+
+
 async def record_draw(giveaway_id: str, winners: list[int], entry: dict) -> Optional[dict]:
     """Enregistre la liste des gagnants ET ajoute une entrée à l'historique."""
     entry = {"at": _utcnow().isoformat(), **entry}

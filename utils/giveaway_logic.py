@@ -24,6 +24,7 @@ from utils.managers.giveaway_manager import (
     is_blacklisted,
     is_participant,
     record_draw,
+    release_end,
     remove_participant,
     set_participants,
     update_giveaway,
@@ -48,6 +49,9 @@ _pending_refresh: dict[str, asyncio.Task] = {}
 # ============================================================
 
 GIVEAWAY_EMOJI = "<:giveaway:1495444416696156365>"
+# Réaction des anciens giveaways (entry_mode="reaction") : c'est 🎉 qui a été
+# posé sur leurs messages, ne pas la remplacer par l'emoji personnalisé.
+REACTION_EMOJI = "🎉"
 
 
 # ============================================================
@@ -339,7 +343,7 @@ async def _reconcile_reactions(guild: discord.Guild, giveaway: dict, pool: list[
         msg = await channel.fetch_message(giveaway["message_id"])
     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
         return pool
-    reaction = next((r for r in msg.reactions if str(r.emoji) == GIVEAWAY_EMOJI), None)
+    reaction = next((r for r in msg.reactions if str(r.emoji) == REACTION_EMOJI), None)
     if reaction is None:
         return pool
     reactors: set[int] = set()
@@ -384,14 +388,24 @@ async def close_giveaway(bot: discord.Client, giveaway_id: str, *, actor_id: Opt
     if not await claim_end(giveaway_id):
         return None
 
-    pool = await get_participants(giveaway_id)
-    if giveaway.get("entry_mode") == ENTRY_MODE_REACTION:
-        pool = await _reconcile_reactions(guild, giveaway, pool)
+    try:
+        pool = await get_participants(giveaway_id)
+        if giveaway.get("entry_mode") == ENTRY_MODE_REACTION:
+            pool = await _reconcile_reactions(guild, giveaway, pool)
 
-    winners = await draw_winners(guild, giveaway, pool, giveaway["winners_count"])
-    final = await record_draw(giveaway_id, winners, {
-        "type": "draw", "winners": winners, "by": actor_id, "participants": len(pool),
-    }) or giveaway
+        winners = await draw_winners(guild, giveaway, pool, giveaway["winners_count"])
+        final = await record_draw(giveaway_id, winners, {
+            "type": "draw", "winners": winners, "by": actor_id, "participants": len(pool),
+        }) or giveaway
+    except Exception:
+        # Rien n'a été enregistré : on remet le giveaway « en cours » pour que
+        # la boucle réessaie, au lieu de le laisser terminé sans gagnant.
+        log.exception("[Giveaway] Échec du tirage de %s : nouvel essai au prochain passage", giveaway_id)
+        try:
+            await release_end(giveaway_id)
+        except Exception:
+            log.exception("[Giveaway] Impossible de remettre %s en cours", giveaway_id)
+        raise
     log.info(
         "[Giveaway] Clôture %s (guild=%s) : %d participant(s) → %d gagnant(s)%s",
         giveaway_id, guild.id, len(pool), len(winners),

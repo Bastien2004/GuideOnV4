@@ -13,7 +13,7 @@ from utils.managers.eco_manager import DEFAULT_CONFIG, money
 
 
 def build_balance_view(target: discord.abc.User, balance: dict, cfg: Optional[dict] = None, rank: Optional[int] = None) -> LayoutView:
-    """Construiction de l'interface du /eco balance."""
+    """Construction de l'interface du /eco balance."""
 
     cfg = cfg or DEFAULT_CONFIG
 
@@ -23,12 +23,14 @@ def build_balance_view(target: discord.abc.User, balance: dict, cfg: Optional[di
     container.add_item(TextDisplay(f"# <:money:1558435137534959636> Solde de {target.mention}"))
     container.add_item(Separator())
 
-    rank_line = f"\n## ➫ 🏆 {rank}{'er' if rank == 1 else 'e'} du classement" if rank else ""
     container.add_item(TextDisplay(f"# **{money(balance['balance'], cfg)}**"))
-    container.add_item(TextDisplay(f"{rank_line}"))
+    # Pas de rang (solde à 0 ou classement masqué) : pas de bloc du tout.
+    # Un TextDisplay vide est refusé par Discord (400) → /eco balance plantait.
+    if rank:
+        container.add_item(TextDisplay(f"## ➫ 🏆 {rank}{'er' if rank == 1 else 'e'} du classement"))
     
     container.add_item(Separator())
-    container.add_item(TextDisplay(f"GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
 
     view.add_item(container)
     return view

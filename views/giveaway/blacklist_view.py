@@ -13,17 +13,15 @@ import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
 
-from utils.container_universel import error_container, info_container, success_container
+from utils.container_universel import error_container, info_container
 from utils.perm_admin import is_admin
 from utils.managers.giveaway_manager import (
     add_to_blacklist,
     get_blacklist,
-    purge_expired_blacklist,
     remove_from_blacklist,
     remove_user_from_active_giveaways,
 )
 
-from views._components.text_modal import TextModal
 from views._components.user_select import UserSelect
 
 log = logging.getLogger(__name__)
@@ -167,14 +165,14 @@ class BlacklistView(LayoutView):
             container.add_item(Separator())
 
             if self.total_pages > 1:
-                btn_prev = Button(label=EMOJI_PRECEDENT, style=ButtonStyle.secondary,
+                btn_prev = Button(emoji=EMOJI_PRECEDENT, style=ButtonStyle.secondary,
                                   disabled=(self.page == 0))
                 btn_prev.callback = self._on_prev
                 btn_page = Button(
                     label=f"Page {self.page + 1} / {self.total_pages}",
                     style=ButtonStyle.secondary, disabled=True,
                 )
-                btn_next = Button(label=EMOJI_SUIVANT, style=ButtonStyle.secondary,
+                btn_next = Button(emoji=EMOJI_SUIVANT, style=ButtonStyle.secondary,
                                   disabled=(self.page >= self.total_pages - 1))
                 btn_next.callback = self._on_next
                 container.add_item(ActionRow(btn_prev, btn_page, btn_next))

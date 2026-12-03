@@ -129,7 +129,7 @@ def build_giveaway_panel(giveaway_data: dict, guild: Optional[discord.Guild] = N
             container.add_item(TextDisplay("🎊 **Réagissez avec 🎉 pour participer !**"))
 
     container.add_item(Separator())
-    container.add_item(TextDisplay(f"GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
 
     view.add_item(container)
     return view
