@@ -1,12 +1,5 @@
 """
-views/eco/shop_view.py — Catalogue public /eco shop + confirmation d'achat.
-
-Le catalogue est public (envoyé sans ping) : n'importe quel membre peut
-choisir un article dans le menu. La confirmation, elle, est éphémère et
-réservée à celui qui achète. L'achat réel (débit, stock, inventaire) est
-fait par eco_shop_manager.purchase() au clic sur « Acheter », qui refait
-toutes les vérifications ; le rôle est donné ensuite, et l'achat est
-remboursé automatiquement si Discord refuse.
+views/eco/shop_view.py — Interface de la boutique.
 """
 
 from __future__ import annotations
@@ -38,7 +31,7 @@ from views.eco.shop_common import boost_label, item_conditions, item_effect, ite
 
 log = logging.getLogger(__name__)
 
-PER_PAGE = 6  # 6 articles max par page : reste sous la limite de 4000 caractères d'un message
+PER_PAGE = 6
 SHOP_TIMEOUT = 600
 CONFIRM_TIMEOUT = 60
 EMOJI_VALIDER = "<:valider:1495444292867723284>"
@@ -62,7 +55,7 @@ class EcoShopView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
         container = Container()
-        container.add_item(TextDisplay(f"# 🛒 Boutique · {safe_text(self.cfg['currency_name'])}"))
+        container.add_item(TextDisplay(f"# <:magasin:1558435175862509681> Boutique du serveur"))
         container.add_item(Separator())
 
         chunk = self.items[self.page * PER_PAGE:(self.page + 1) * PER_PAGE]
@@ -92,7 +85,7 @@ class EcoShopView(BaseLayoutView):
         ])
         select.callback = self._on_select
         container.add_item(ActionRow(select))
-        container.add_item(TextDisplay("-# /eco inventaire pour voir tes achats · GuideOn Studio"))
+        container.add_item(TextDisplay("GuideOn Studio"))
         self.add_item(container)
 
     async def _prev(self, interaction: Interaction) -> None:
