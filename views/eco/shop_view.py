@@ -73,6 +73,7 @@ NO_PING = discord.AllowedMentions.none()
 
 def _sellable(guild: discord.Guild, item: dict, exp_enabled: bool) -> bool:
     """Retire du catalogue ce qui ne peut pas fonctionner : rôle supprimé, boost d'EXP sans système d'EXP."""
+
     if item["type"] in ("role", "temp_role"):
         return item.get("role_id") is not None and guild.get_role(item["role_id"]) is not None
     if item["type"] == "boost" and item.get("boost_target") == "exp":
@@ -93,7 +94,8 @@ def _type_text(item: dict) -> str:
 
 
 def _option_price(item: dict, cfg: dict) -> str:
-    """Prix lisible dans un menu (texte brut : un emoji perso n'y s'afficherait pas)."""
+    """Prix lisible dans un menu."""
+
     if cfg["currency_symbol"].startswith("<"):
         return f"{item['price']:,} {cfg['currency_name']}".replace(",", " ")
     return money(item["price"], cfg)
@@ -101,15 +103,19 @@ def _option_price(item: dict, cfg: dict) -> str:
 
 def _boost_note(item: dict, last_daily_at) -> Optional[str]:
     """Boost : prévient si le boost se terminerait avant le prochain /eco daily (il ne servirait à rien)."""
+
     if item["type"] != "boost" or not item.get("duration_seconds"):
         return None
+    
     if item.get("boost_target") == "exp":
         return "💡 Tes gains d'**EXP** (messages et vocal) seront multipliés dès l'achat."
+    
     now = datetime.now(timezone.utc)
     boost_end = now + timedelta(seconds=item["duration_seconds"])
     next_daily = _as_aware_utc(last_daily_at) + DAILY_COOLDOWN if last_daily_at else now
+
     if next_daily > boost_end:
-        return (f"⚠️ Ton prochain /eco daily n'est disponible que <t:{int(next_daily.timestamp())}:R> : "
+        return (f"⚠️ Ta prochaine récompense quotidienne n'est disponible que <t:{int(next_daily.timestamp())}:R> : "
                 "ce boost sera **terminé** avant, il ne te rapporterait rien.")
     if next_daily <= now:
         return "💡 Ton /eco daily est disponible : fais-le **après** l'achat pour profiter du boost."
@@ -140,7 +146,7 @@ async def purchase_problem(guild: discord.Guild, member, item: Optional[dict], b
 # ============================================================
 
 class EcoShopView(BaseLayoutView):
-    """Boutique d'un membre : catalogue → fiche article → résultat, dans un seul message privé."""
+    """Interface de la boutique du serveur."""
 
     def __init__(self, *, guild: discord.Guild, member: discord.abc.User):
         super().__init__(owner_id=member.id, timeout=SHOP_TIMEOUT)
@@ -151,7 +157,7 @@ class EcoShopView(BaseLayoutView):
         self.last_daily_at = None
         self.best: Optional[tuple[dict, int]] = None
         self.item: Optional[dict] = None
-        self._buying = False  # anti double clic sur « Acheter »
+        self._buying = False
 
     # ---------- données ----------
 
@@ -177,7 +183,7 @@ class EcoShopView(BaseLayoutView):
 
     def _footer(self, container: Container) -> None:
         container.add_item(Separator())
-        container.add_item(TextDisplay("-# 🎒 /eco inventaire pour voir tes achats · GuideOn Studio"))
+        container.add_item(TextDisplay("GuideOn Studio"))
         self.add_item(container)
 
     def show_catalogue(self) -> None:
@@ -189,12 +195,14 @@ class EcoShopView(BaseLayoutView):
         stats = [f"🛒 **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente"]
         if self.best:
             item, sales = self.best
-            stats.append(f"🔥 Le plus vendu : {item_title(item)} *({sales} vente{'s' if sales > 1 else ''})*")
+            stats.append(f"🔥 Le plus vendu : {item_title(item)}")
         stats.append(f"💰 Ton solde : **{money(self.balance, cfg)}**")
+        
         c.add_item(TextDisplay(
-            f"Échange tes **{safe_text(cfg['currency_name'])}** contre des **rôles**, des **objets** "
-            "et des **boosts** ! Gagne-en avec /eco daily, puis choisis un article ci-dessous pour voir sa fiche.\n\n"
-            + "\n".join(f"-# {line}" for line in stats)
+            f"Échange tes **{safe_text(cfg['currency_name'])}** contre des **rôles**, des **objets** et des **boosts** !\n"
+            "Découvre la liste des articles en vente avec le menu ci-dessous.\n\n"
+            
+            + "\n".join(f"➤ {line}" for line in stats)
         ))
         c.add_item(Separator())
 
@@ -212,7 +220,7 @@ class EcoShopView(BaseLayoutView):
             select.callback = self._on_select
             c.add_item(ActionRow(select))
         else:
-            c.add_item(TextDisplay("-# 🐦 Plus aucun article en vente pour l'instant."))
+            c.add_item(TextDisplay("-# 🐦 Aucun article en vente pour l'instant."))
         self._footer(c)
 
     async def show_item(self, item_id: int) -> None:
