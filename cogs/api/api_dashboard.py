@@ -663,6 +663,9 @@ async def birthday_reset(ctx: GuildCtx = Depends(guild_access("birthday_config")
 class EcoUpdate(_Body):
     daily_amount: int | None = Field(default=None, ge=1, le=1_000_000)  # même plafond que views/eco/config_view.py
     leaderboard_enabled: bool | None = None
+    currency_name: str | None = None      # validé par eco_mgr.normalize_currency_name
+    currency_symbol: str | None = None    # validé par eco_mgr.normalize_currency_symbol
+    log_channel_id: Snowflake | None = None  # null = logs économie désactivés
 
 
 @router.get("/guilds/{guild_id}/eco")
@@ -675,9 +678,20 @@ async def eco_get(ctx: GuildCtx = Depends(guild_access("eco_config"))):
 @_on_bot_loop
 async def eco_update(payload: EcoUpdate, ctx: GuildCtx = Depends(guild_access("eco_config"))):
     data = _changes(payload)
-    for key in ("daily_amount", "leaderboard_enabled"):
+    for key in ("daily_amount", "leaderboard_enabled", "currency_name", "currency_symbol"):
         if key in data and data[key] is None:
             raise _fail(422, f"{key} ne peut pas être null.")
+    try:
+        if "currency_name" in data:
+            data["currency_name"] = eco_mgr.normalize_currency_name(data["currency_name"])
+        if "currency_symbol" in data:
+            data["currency_symbol"] = eco_mgr.normalize_currency_symbol(
+                data["currency_symbol"], guild_emojis=ctx.guild.emojis, get_emoji=ctx.bot.get_emoji,
+            )
+    except eco_mgr.EcoError as exc:
+        raise _fail(422, str(exc).replace("**", ""))
+    if "log_channel_id" in data:
+        data["log_channel_id"] = _opt_text_channel(ctx, data["log_channel_id"], "Salon des logs économie")
     return {"config": await eco_mgr.save_eco_config(ctx.gid, data)}
 
 

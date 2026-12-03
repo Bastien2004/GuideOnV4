@@ -4,14 +4,22 @@ views/eco/balance_view.py — Affichage /eco balance [membre].
 
 from __future__ import annotations
 
+from typing import Optional
+
 import discord
 from discord.ui import Container, LayoutView, Separator, TextDisplay
 
-from utils.managers.eco_manager import format_amount
+from utils.managers.eco_manager import DEFAULT_CONFIG, money
 
 
-def build_balance_view(target: discord.abc.User, balance: dict) -> LayoutView:
-    """Construit l'interface du /eco balance."""
+def build_balance_view(
+    target: discord.abc.User, balance: dict, cfg: Optional[dict] = None, rank: Optional[int] = None
+) -> LayoutView:
+    """Construit l'interface du /eco balance.
+
+    `rank` : position dans le classement (None = non classé ou classement masqué).
+    """
+    cfg = cfg or DEFAULT_CONFIG
 
     view = LayoutView(timeout=None)
     container = Container()
@@ -21,13 +29,13 @@ def build_balance_view(target: discord.abc.User, balance: dict) -> LayoutView:
     ))
     container.add_item(Separator())
 
+    rank_line = f"\n-# 🏆 {rank}{'er' if rank == 1 else 'e'} du classement" if rank else ""
     container.add_item(TextDisplay(
-        f"### 🧮 Solde actuel\n## **{format_amount(balance['balance'])}**"
+        f"### 🧮 Solde actuel\n## **{money(balance['balance'], cfg)}**{rank_line}"
     ))
-    container.add_item(Separator())
 
     container.add_item(Separator())
-    container.add_item(TextDisplay("-# GuideOn Studio"))
+    container.add_item(TextDisplay(f"-# {cfg['currency_name']} · GuideOn Studio"))
 
     view.add_item(container)
     return view
@@ -39,5 +47,6 @@ def build_balance_view(target: discord.abc.User, balance: dict) -> LayoutView:
 
 class EcoBalanceView:
     @classmethod
-    def create(cls, target: discord.abc.User, balance: dict) -> LayoutView:
-        return build_balance_view(target, balance)
+    def create(cls, target: discord.abc.User, balance: dict, cfg: Optional[dict] = None,
+               rank: Optional[int] = None) -> LayoutView:
+        return build_balance_view(target, balance, cfg, rank)

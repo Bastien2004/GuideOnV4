@@ -14,7 +14,7 @@ from utils.botbancmd import verifier_ban_utilisateur
 from utils.container_universel import error_container
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
-from utils.managers.eco_manager import get_balance
+from utils.managers.eco_manager import get_balance, get_rank, load_eco_config
 from utils.track_commande import tracker_commande
 
 from views.eco.balance_view import build_balance_view
@@ -36,9 +36,16 @@ async def eco_balance(interaction: discord.Interaction, membre: Optional[discord
     if not await verifier_ban_utilisateur(interaction):
         return
 
-    # 🕒 Defer.
+    target = membre or interaction.user
+
+    # 🚫 Refus des bots (réponse visible uniquement par l'auteur).
+    if target.bot:
+        await interaction.response.send_message(view=error_container("Les **bots** n'ont pas de solde."), ephemeral=True)
+        return
+
+    # 🕒 Defer (public : tout le salon voit le solde).
     try:
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer()
     except (discord.NotFound, discord.HTTPException):
         return
 
@@ -49,18 +56,14 @@ async def eco_balance(interaction: discord.Interaction, membre: Optional[discord
     # 📊 Tracking.
     await tracker_commande(interaction, "eco_balance")
 
-    target = membre or interaction.user
-
-    # 🚫 Refus des bots.
-    if isinstance(target, discord.Member) and target.bot:
-        await interaction.followup.send(view=error_container("Les **bots** n'ont pas de solde."), ephemeral=True)
-        return
-
-    # 🧩 Récup solde, puis affichage.
+    # 🧩 Récup solde (+ rang si le classement est visible), puis affichage.
     try:
+        cfg = await load_eco_config(interaction.guild.id)
         balance = await get_balance(interaction.guild.id, target.id)
-        view = build_balance_view(target, balance)
-        await interaction.followup.send(view=view)
+        rank = await get_rank(interaction.guild.id, target.id) if cfg["leaderboard_enabled"] else None
+        view = build_balance_view(target, balance, cfg, rank)
+        # Message public : la mention s'affiche mais ne notifie personne.
+        await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:
         log.exception("[ECO BALANCE] Affichage du solde échoué (guild=%s, target=%s)", interaction.guild.id, target.id)

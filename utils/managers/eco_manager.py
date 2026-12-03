@@ -1,29 +1,36 @@
 """
 utils/managers/eco_manager.py — Système d'économie (/eco).
 
-Base de la base V1 : config par serveur, solde par (serveur, membre),
-/eco daily avec cooldown glissant de 24h, historique append-only des
-mouvements. Pas de transferts entre joueurs ni de boutique pour l'instant
-(EcoTransactionType est conçu pour accueillir ces mouvements plus tard
-sans migration de structure).
+Config par serveur (daily, classement, monnaie, salon de logs), solde par
+(serveur, membre), /eco daily avec cooldown glissant de 24h, historique
+append-only des mouvements, remise à 0 au départ d'un membre.
 
-Concurrence : verrou asyncio PAR GUILD (comme utils.managers.exp_manager)
-pour les mutations lecture-modification-écriture (daily/admin_add/
-admin_remove) — un verrou par guild plutôt qu'un verrou global unique
-évite qu'un pic d'activité sur UN serveur ne bloque l'économie de tous
-les autres.
+Concurrence — deux niveaux :
+  1. Verrou de LIGNE en base (SELECT ... FOR UPDATE) sur chaque compte
+     modifié : deux opérations sur le même compte sont sérialisées par
+     PostgreSQL, même si plusieurs processus (bot + API séparée, shards…)
+     tournent un jour. C'est ce qui rend sûrs les futurs transferts
+     (/eco pay) et achats boutique. Pour plusieurs comptes dans la même
+     opération, toujours verrouiller dans l'ordre croissant des user_id
+     (évite les interblocages) — cf. _locked_account.
+  2. Verrou asyncio PAR GUILD dans le processus : évite d'empiler des
+     transactions qui attendraient le même verrou de ligne (et sert aussi
+     en SQLite, qui ne connaît pas FOR UPDATE, pour les tests).
 """
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Callable, Iterable, Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from utils.db.models.eco import (
+    DEFAULT_CURRENCY_NAME,
+    DEFAULT_CURRENCY_SYMBOL,
     DEFAULT_DAILY_AMOUNT,
     DEFAULT_LEADERBOARD_ENABLED,
     EcoAccount,
@@ -34,6 +41,12 @@ from utils.db.models.eco import (
 from utils.db.session import get_session
 
 DAILY_COOLDOWN = timedelta(hours=24)
+
+MAX_DAILY_AMOUNT = 1_000_000
+MAX_GESTION_AMOUNT = 1_000_000_000
+
+CURRENCY_NAME_MAX = 32
+CURRENCY_SYMBOL_TEXT_MAX = 10
 
 
 class EcoError(Exception):
@@ -65,33 +78,120 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def format_amount(amount: int) -> str:
-    """Formatage FR d'un montant monétaire : 98821 -> '98 821$' (-50 -> '-50$').
-
-    Partagé par toutes les views /eco pour un affichage cohérent partout
-    (balance, gestion, leaderboard).
-    """
-    sign = "-" if amount < 0 else ""
-    return f"{sign}{abs(amount):,}$".replace(",", " ")
-
-
 def _as_aware_utc(dt: datetime) -> datetime:
-    """Normalise un datetime en aware-UTC.
-
-    En production (Postgres/asyncpg), une colonne DateTime(timezone=True)
-    revient toujours aware. Défense tout de même : certains backends/drivers
-    (ex: SQLite, utilisé par les tests) renvoient un datetime NAIVE même pour
-    une colonne déclarée timezone=True, ce qui casse `now - last_daily_at`
-    avec un TypeError. On traite un datetime naïf comme déjà en UTC plutôt
-    que de planter le calcul de cooldown.
-    """
+    """Normalise un datetime en aware-UTC (SQLite renvoie des datetimes naïfs)."""
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt
 
 
 # ============================================================
-# 🔒 Verrous par guild (anti race condition)
+# 💱 Monnaie / montants
+# ============================================================
+
+def format_amount(amount: int, symbol: str = DEFAULT_CURRENCY_SYMBOL) -> str:
+    """Formatage FR d'un montant : 98821 -> '98 821 $' / '98 821 🪙' (-50 -> '-50 $').
+
+    `symbol` = currency_symbol de la config du serveur. Partagé par toutes
+    les views /eco pour un affichage cohérent partout.
+    """
+    sign = "-" if amount < 0 else ""
+    return f"{sign}{abs(amount):,} {symbol}".replace(",", " ")
+
+
+def money(amount: int, cfg: dict) -> str:
+    """Raccourci : format_amount avec le symbole de la config du serveur."""
+    return format_amount(amount, cfg.get("currency_symbol") or DEFAULT_CURRENCY_SYMBOL)
+
+
+_SPACES = re.compile(r"[\s  _]+")
+
+
+def parse_amount(raw: str, *, maximum: int) -> int:
+    """Lit un montant saisi par un humain : '1500', '1 500', '1_500'.
+
+    Lève EcoError (message prêt à afficher) si ce n'est pas un entier
+    strictement positif inférieur ou égal à `maximum`.
+    """
+    cleaned = _SPACES.sub("", raw or "")
+    if not cleaned.isdigit():
+        raise EcoError("Le montant doit être un **nombre entier** (ex : `1500` ou `1 500`).")
+    n = int(cleaned)
+    if n <= 0:
+        raise EcoError("Le montant doit être **strictement positif**.")
+    if n > maximum:
+        limit = f"{maximum:,}".replace(",", " ")
+        raise EcoError(f"Le montant doit être **inférieur ou égal à {limit}**.")
+    return n
+
+
+# Caractères refusés dans le nom/symbole : markdown, mentions, sauts de ligne.
+_FORBIDDEN_CHARS = re.compile(r"[<>@#*_~`|\\\n\r]")
+_CUSTOM_EMOJI = re.compile(r"^<(a?):(\w{2,32}):(\d{15,25})>$")
+_EMOJI_NAME = re.compile(r"^:?(\w{2,32}):?$")
+
+
+def normalize_currency_name(raw: str) -> str:
+    """Valide le nom de la monnaie ('GuideCoins', 'Pièces d'or'…)."""
+    name = " ".join((raw or "").split())
+    if not name:
+        raise EcoError("Le **nom** de la monnaie ne peut pas être vide.")
+    if len(name) > CURRENCY_NAME_MAX:
+        raise EcoError(f"Le **nom** de la monnaie fait {CURRENCY_NAME_MAX} caractères maximum.")
+    if _FORBIDDEN_CHARS.search(name):
+        raise EcoError("Le **nom** de la monnaie ne peut pas contenir `< > @ # * _ ~ ` | \\`.")
+    return name
+
+
+def normalize_currency_symbol(
+    raw: str,
+    *,
+    guild_emojis: Iterable = (),
+    get_emoji: Optional[Callable[[int], object]] = None,
+) -> str:
+    """Valide le symbole de la monnaie et le renvoie sous forme affichable.
+
+    Accepte :
+      - un emoji personnalisé "<:nom:id>" / "<a:nom:id>" que le bot peut
+        utiliser (présent sur ce serveur, ou connu via get_emoji) ;
+      - le NOM d'un emoji du serveur ("piece" ou ":piece:") — pratique car
+        on ne peut pas choisir un emoji perso dans une fenêtre de saisie ;
+      - un emoji Unicode ou un court texte ("$", "€", "🪙", "pts").
+    """
+    s = (raw or "").strip()
+    if not s:
+        raise EcoError("Le **symbole** de la monnaie ne peut pas être vide.")
+
+    emojis = list(guild_emojis)
+
+    m = _CUSTOM_EMOJI.match(s)
+    if m:
+        emoji_id = int(m.group(3))
+        known = any(getattr(e, "id", None) == emoji_id for e in emojis)
+        if not known and get_emoji is not None:
+            known = get_emoji(emoji_id) is not None
+        if not known:
+            raise EcoError("Je n'ai pas accès à cet **emoji**. Utilise un emoji de ce serveur.")
+        return f"<{m.group(1)}:{m.group(2)}:{emoji_id}>"
+
+    m = _EMOJI_NAME.match(s)
+    if m:
+        for e in emojis:
+            if getattr(e, "name", None) == m.group(1):
+                return str(e)
+        if s.startswith(":"):
+            raise EcoError(f"Aucun emoji nommé `{m.group(1)}` sur ce serveur.")
+
+    if len(s) > CURRENCY_SYMBOL_TEXT_MAX or any(c.isspace() for c in s) or _FORBIDDEN_CHARS.search(s) or ":" in s:
+        raise EcoError(
+            "Le **symbole** doit être un emoji (ex : 🪙, ou le nom d'un emoji du serveur) "
+            f"ou un court texte sans espace ({CURRENCY_SYMBOL_TEXT_MAX} caractères maximum, ex : `$`, `€`, `pts`)."
+        )
+    return s
+
+
+# ============================================================
+# 🔒 Verrous par guild (dans le processus)
 # ============================================================
 
 _locks: dict[int, asyncio.Lock] = {}
@@ -115,6 +215,9 @@ CACHE_TTL_SECONDS = 60
 DEFAULT_CONFIG: dict = {
     "daily_amount": DEFAULT_DAILY_AMOUNT,
     "leaderboard_enabled": DEFAULT_LEADERBOARD_ENABLED,
+    "currency_name": DEFAULT_CURRENCY_NAME,
+    "currency_symbol": DEFAULT_CURRENCY_SYMBOL,
+    "log_channel_id": None,
 }
 
 _config_cache: dict[int, tuple[dict, float]] = {}
@@ -141,7 +244,11 @@ async def load_eco_config(guild_id: int) -> dict:
 
 
 async def save_eco_config(guild_id: int, partial: dict) -> dict:
-    """Sauvegarde (partiellement) la config /eco d'un serveur."""
+    """Sauvegarde (partiellement) la config /eco d'un serveur.
+
+    Les valeurs doivent déjà être validées (normalize_currency_*,
+    parse_amount…) : cette fonction ne fait que filtrer les clés connues.
+    """
     allowed = set(DEFAULT_CONFIG.keys())
     clean = {k: v for k, v in partial.items() if k in allowed}
 
@@ -184,12 +291,36 @@ async def delete_eco_config(guild_id: int) -> bool:
 # 💰 Comptes / Solde
 # ============================================================
 
-async def _get_or_create_account(session, guild_id: int, user_id: int) -> EcoAccount:
-    row = await session.get(EcoAccount, (guild_id, user_id))
-    if row is None:
-        row = EcoAccount(guild_id=guild_id, user_id=user_id)
-        session.add(row)
-        await session.flush()
+def _insert_ignore(session, guild_id: int, user_id: int):
+    """INSERT ... ON CONFLICT DO NOTHING (PostgreSQL en prod, SQLite en test)."""
+    if session.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    now = _utcnow()
+    return (
+        insert(EcoAccount)
+        .values(guild_id=guild_id, user_id=user_id, balance=0, created_at=now, updated_at=now)
+        .on_conflict_do_nothing(index_elements=["guild_id", "user_id"])
+    )
+
+
+async def _locked_account(session, guild_id: int, user_id: int, *, create: bool) -> Optional[EcoAccount]:
+    """Compte verrouillé (SELECT ... FOR UPDATE) jusqu'à la fin de la transaction.
+
+    create=True : crée le compte s'il n'existe pas (sans risque de doublon
+    si deux processus le créent en même temps, grâce à ON CONFLICT).
+    """
+    stmt = (
+        select(EcoAccount)
+        .where(EcoAccount.guild_id == guild_id, EcoAccount.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    row = (await session.execute(stmt)).scalar_one_or_none()
+    if row is None and create:
+        await session.execute(_insert_ignore(session, guild_id, user_id))
+        row = (await session.execute(stmt)).scalar_one()
     return row
 
 
@@ -202,7 +333,26 @@ async def get_balance(guild_id: int, user_id: int) -> dict:
         return row.to_dict()
 
 
-async def _log_transaction(
+async def get_rank(guild_id: int, user_id: int) -> Optional[int]:
+    """Rang d'un membre dans le classement (ex aequo = même rang), None si solde à 0."""
+    async with get_session() as session:
+        balance = (
+            await session.execute(
+                select(EcoAccount.balance).where(EcoAccount.guild_id == guild_id, EcoAccount.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if not balance:
+            return None
+        above = (
+            await session.execute(
+                select(func.count()).select_from(EcoAccount)
+                .where(EcoAccount.guild_id == guild_id, EcoAccount.balance > balance)
+            )
+        ).scalar_one()
+    return above + 1
+
+
+def _log_transaction(
     session,
     *,
     guild_id: int,
@@ -241,11 +391,11 @@ async def admin_add(
 
     async with _get_lock(guild_id):
         async with get_session() as session:
-            row = await _get_or_create_account(session, guild_id, user_id)
+            row = await _locked_account(session, guild_id, user_id, create=True)
             old_balance = row.balance
             new_balance = old_balance + amount
             row.balance = new_balance
-            await _log_transaction(
+            _log_transaction(
                 session,
                 guild_id=guild_id,
                 user_id=user_id,
@@ -255,7 +405,6 @@ async def admin_add(
                 actor_id=actor_id,
                 reason=reason,
             )
-            await session.flush()
 
     return EcoMutationResult(guild_id, user_id, old_balance, new_balance, amount)
 
@@ -271,9 +420,8 @@ async def admin_remove(
     """/eco gestion : un admin débite un membre. `amount` doit être > 0 (montant demandé).
 
     Le solde ne descend jamais sous 0 (pas de dette en V1) : si `amount` >
-    solde courant, seul le solde disponible est retiré. Le delta réellement
-    appliqué (négatif) est celui enregistré dans l'historique, pour que
-    balance_after reste toujours cohérent avec balance_avant + amount_log.
+    solde courant, seul le solde disponible est retiré. Si le membre n'a
+    rien, EcoError est levée et RIEN n'est écrit (ni compte, ni historique).
     """
     amount = int(amount)
     if amount <= 0:
@@ -281,12 +429,14 @@ async def admin_remove(
 
     async with _get_lock(guild_id):
         async with get_session() as session:
-            row = await _get_or_create_account(session, guild_id, user_id)
+            row = await _locked_account(session, guild_id, user_id, create=False)
+            if row is None or row.balance <= 0:
+                raise EcoError("Ce membre n'a **pas d'argent** à retirer.")
             old_balance = row.balance
             new_balance = max(0, old_balance - amount)
-            applied = new_balance - old_balance  # <= 0
+            applied = new_balance - old_balance  # < 0
             row.balance = new_balance
-            await _log_transaction(
+            _log_transaction(
                 session,
                 guild_id=guild_id,
                 user_id=user_id,
@@ -296,7 +446,6 @@ async def admin_remove(
                 actor_id=actor_id,
                 reason=reason,
             )
-            await session.flush()
 
     return EcoMutationResult(guild_id, user_id, old_balance, new_balance, applied)
 
@@ -305,15 +454,14 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
     """/eco daily : crédite daily_amount (config du serveur) si le cooldown glissant
     de 24h depuis la dernière réclamation est écoulé.
 
-    Lève DailyCooldownError (avec le temps restant) si trop tôt — c'est à
-    l'appelant (cog /eco daily) de l'attraper pour afficher un message clair.
+    Lève DailyCooldownError (avec le temps restant) si trop tôt.
     """
     config = await load_eco_config(guild_id)
     daily_amount = config["daily_amount"]
 
     async with _get_lock(guild_id):
         async with get_session() as session:
-            row = await _get_or_create_account(session, guild_id, user_id)
+            row = await _locked_account(session, guild_id, user_id, create=True)
             now = _utcnow()
 
             if row.last_daily_at is not None:
@@ -325,7 +473,7 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
             new_balance = old_balance + daily_amount
             row.balance = new_balance
             row.last_daily_at = now
-            await _log_transaction(
+            _log_transaction(
                 session,
                 guild_id=guild_id,
                 user_id=user_id,
@@ -335,9 +483,56 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
                 actor_id=None,
                 reason=None,
             )
-            await session.flush()
 
     return EcoMutationResult(guild_id, user_id, old_balance, new_balance, daily_amount)
+
+
+# ============================================================
+# 🚪 Départs
+# ============================================================
+
+async def wipe_member(guild_id: int, user_id: int, *, reason: str = "Départ du serveur") -> int:
+    """Remet le solde d'un membre à 0 (départ du serveur). Renvoie le montant perdu.
+
+    La ligne du compte est CONSERVÉE (avec last_daily_at) : supprimer le
+    compte permettrait de quitter/revenir pour réclamer un nouveau daily.
+    Une ligne MEMBER_LEFT est ajoutée à l'historique (traçabilité).
+    Rien n'est écrit si le solde est déjà à 0.
+    """
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            row = await _locked_account(session, guild_id, user_id, create=False)
+            if row is None or row.balance <= 0:
+                return 0
+            lost = row.balance
+            row.balance = 0
+            _log_transaction(
+                session,
+                guild_id=guild_id,
+                user_id=user_id,
+                type_=EcoTransactionType.MEMBER_LEFT,
+                amount=-lost,
+                balance_after=0,
+                actor_id=None,
+                reason=reason,
+            )
+    return lost
+
+
+async def find_departed(guild_id: int, present_ids: Iterable[int]) -> list[int]:
+    """Membres ayant un solde > 0 sur le serveur mais absents de `present_ids`.
+
+    À n'appeler qu'avec la liste COMPLÈTE des membres (guild.chunked), sinon
+    on remettrait à 0 des membres simplement absents du cache.
+    """
+    present = set(present_ids)
+    async with get_session() as session:
+        ids = (
+            await session.execute(
+                select(EcoAccount.user_id).where(EcoAccount.guild_id == guild_id, EcoAccount.balance > 0)
+            )
+        ).scalars().all()
+    return [uid for uid in ids if uid not in present]
 
 
 # ============================================================
@@ -345,24 +540,33 @@ async def claim_daily(guild_id: int, user_id: int) -> EcoMutationResult:
 # ============================================================
 
 async def get_leaderboard(guild_id: int, limit: int = 10, offset: int = 0) -> list[tuple[int, dict]]:
-    """Classement des membres du serveur, trié par solde décroissant."""
-    async with get_session() as session:
-        rows = (
-            await session.execute(select(EcoAccount).where(EcoAccount.guild_id == guild_id))
-        ).scalars().all()
+    """Classement des membres ayant un solde > 0, trié en base par solde décroissant.
 
-    ranked = sorted(rows, key=lambda r: r.balance, reverse=True)
-    sliced = ranked[offset : offset + limit] if limit else ranked[offset:]
-    return [(r.user_id, r.to_dict()) for r in sliced]
+    Ordre stable en cas d'égalité (user_id croissant) ; le rang ex aequo
+    est calculé à l'affichage (cf. views/eco/leaderboard_view.py).
+    """
+    stmt = (
+        select(EcoAccount)
+        .where(EcoAccount.guild_id == guild_id, EcoAccount.balance > 0)
+        .order_by(EcoAccount.balance.desc(), EcoAccount.user_id.asc())
+        .offset(offset)
+    )
+    if limit:
+        stmt = stmt.limit(limit)
+    async with get_session() as session:
+        rows = (await session.execute(stmt)).scalars().all()
+    return [(r.user_id, r.to_dict()) for r in rows]
 
 
 async def count_ranked(guild_id: int) -> int:
-    """Nombre de comptes existants sur le serveur (pagination du leaderboard)."""
+    """Nombre de membres classés (solde > 0) sur le serveur."""
     async with get_session() as session:
-        rows = (
-            await session.execute(select(EcoAccount.user_id).where(EcoAccount.guild_id == guild_id))
-        ).all()
-    return len(rows)
+        return (
+            await session.execute(
+                select(func.count()).select_from(EcoAccount)
+                .where(EcoAccount.guild_id == guild_id, EcoAccount.balance > 0)
+            )
+        ).scalar_one()
 
 
 # ============================================================

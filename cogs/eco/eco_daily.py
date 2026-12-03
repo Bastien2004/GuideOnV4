@@ -16,7 +16,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container, success_container
 from utils.error_handler import handle_app_command_error
-from utils.managers.eco_manager import DailyCooldownError, claim_daily, format_amount
+from utils.managers.eco_manager import DailyCooldownError, claim_daily, load_eco_config, money
 
 log = logging.getLogger(__name__)
 
@@ -49,10 +49,11 @@ async def eco_daily(interaction: discord.Interaction) -> None:
 
     try:
         result = await claim_daily(interaction.guild.id, interaction.user.id)
+        cfg = await load_eco_config(interaction.guild.id)
         await interaction.followup.send(
             view=success_container(
-                f"Tu as reçu **{format_amount(result.amount_applied)}** !\n"
-                f"-# ➥ Nouveau solde : **{format_amount(result.new_balance)}** !"
+                f"Tu as reçu **{money(result.amount_applied, cfg)}** !\n"
+                f"-# ➥ Nouveau solde : **{money(result.new_balance, cfg)}**"
             ),
             ephemeral=True,
         )

@@ -13,25 +13,30 @@ from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
+from utils.managers.eco_log_manager import log_admin_change
 from utils.managers.eco_manager import (
+    MAX_GESTION_AMOUNT,
+    EcoError,
     admin_add,
     admin_remove,
-    format_amount,
     get_balance,
     get_transaction_history,
+    load_eco_config,
+    money,
+    parse_amount,
 )
 
 from views._components.base_view import BaseLayoutView
 
 log = logging.getLogger(__name__)
 
-MAX_GESTION_AMOUNT = 1_000_000_000
 HISTORY_PREVIEW_LIMIT = 3
 
 _TYPE_LABELS = {
     "daily": ("Daily", "🎁"),
     "admin_add": ("Ajout admin", "<:plus:1495444111505752154>"),
     "admin_remove": ("Retrait admin", "<:moins:1508532114465882285>"),
+    "member_left": ("Départ du serveur", "🚪"),
 }
 
 
@@ -39,13 +44,15 @@ _TYPE_LABELS = {
 # 📑 Fonctions (UI)
 # ============================================================
 
-def _format_history_line(entry: dict) -> str:
+def _format_history_line(entry: dict, cfg: dict) -> str:
     label, emoji = _TYPE_LABELS.get(entry["type"], (entry["type"], "•"))
     amount = entry["amount"]
     sign = "+" if amount >= 0 else ""
     actor = f" · par <@{entry['actor_id']}>" if entry.get("actor_id") else ""
-    reason = f" — _{entry['reason']}_" if entry.get("reason") else ""
-    return f"-# {emoji} {label} : **{sign}{format_amount(amount)}**{actor}{reason}"
+    reason = ""
+    if entry.get("reason") and entry["type"] != "member_left":
+        reason = f" — {discord.utils.escape_markdown(entry['reason'])}"
+    return f"-# {emoji} {label} : **{sign}{money(amount, cfg)}**{actor}{reason}"
 
 
 # ============================================================
@@ -65,6 +72,7 @@ async def create_gestion_view(
     target = guild.get_member(target_id)
     target_display = target.mention if target else f"`utilisateur {target_id}`"
 
+    cfg = await load_eco_config(guild_id)
     balance = await get_balance(guild_id, target_id)
     history = await get_transaction_history(guild_id, target_id, limit=HISTORY_PREVIEW_LIMIT)
 
@@ -76,20 +84,23 @@ async def create_gestion_view(
 
     container.add_item(TextDisplay(
         f"### 📊 Solde {target_display} :\n"
-        f"-# ⇝ Solde actuel : **{format_amount(balance['balance'])}**"
+        f"-# ⇝ Solde actuel : **{money(balance['balance'], cfg)}**"
     ))
     container.add_item(Separator())
 
     if history:
         container.add_item(TextDisplay(
-            "### 🧾 __Dernières actions__ :\n" + "\n".join(_format_history_line(h) for h in history)
+            "### 🧾 __Dernières actions__ :\n" + "\n".join(_format_history_line(h, cfg) for h in history)
         ))
         container.add_item(Separator())
 
     btn_add = Button(label="Ajouter", style=ButtonStyle.success, emoji="<:plus:1495444111505752154>")
     btn_add.callback = _cb_modify(guild_id, target_id, bot, author_id, add=True)
 
-    btn_remove = Button(label="Retirer", style=ButtonStyle.secondary, emoji="<:moins:1508532114465882285>")
+    btn_remove = Button(
+        label="Retirer", style=ButtonStyle.secondary, emoji="<:moins:1508532114465882285>",
+        disabled=balance["balance"] <= 0,
+    )
     btn_remove.callback = _cb_modify(guild_id, target_id, bot, author_id, add=False)
 
     container.add_item(ActionRow(btn_add, btn_remove))
@@ -150,10 +161,10 @@ class EcoAmountReasonModal(discord.ui.Modal):
         self._on_submit_amount = on_submit_amount
 
         self.amount_input = discord.ui.TextInput(
-            label="Montant ($)",
-            placeholder="Ex : 500",
+            label="Montant",
+            placeholder="Ex : 500 ou 1 500",
             min_length=1,
-            max_length=10,
+            max_length=16,
             required=True,
         )
         self.reason_input = discord.ui.TextInput(
@@ -181,38 +192,28 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
             return
 
         async def on_submit(inter: Interaction, raw_amount: str, raw_reason: str):
-            raw_amount = raw_amount.strip()
             try:
-                n = int(raw_amount)
-            except ValueError:
+                n = parse_amount(raw_amount, maximum=MAX_GESTION_AMOUNT)
+                reason = raw_reason.strip() or None
+                if add:
+                    result = await admin_add(guild_id, target_id, n, actor_id=inter.user.id, reason=reason)
+                else:
+                    # Si n > solde : seul le solde disponible est retiré (pas de dette).
+                    # Si le solde est à 0 : EcoError, rien n'est écrit.
+                    result = await admin_remove(guild_id, target_id, n, actor_id=inter.user.id, reason=reason)
+            except EcoError as exc:
+                await inter.response.send_message(view=error_container(str(exc)), ephemeral=True)
+                return
+            except Exception:
+                log.exception("[ECO_GESTION] Modification du solde échouée (guild=%s, target=%s)", guild_id, target_id)
                 await inter.response.send_message(
-                    view=error_container("Le __montant__ doit être un **nombre entier**."),
+                    view=error_container("Impossible de **modifier** le solde. Réessaie plus tard."),
                     ephemeral=True,
                 )
                 return
-            if n <= 0:
-                await inter.response.send_message(
-                    view=error_container("Le montant doit être **strictement positif**."),
-                    ephemeral=True,
-                )
-                return
-            if n > MAX_GESTION_AMOUNT:
-                await inter.response.send_message(
-                    view=error_container(
-                        f"Le montant doit être **inférieur ou égal à {format_amount(MAX_GESTION_AMOUNT)}**."
-                    ),
-                    ephemeral=True,
-                )
-                return
-
-            reason = raw_reason.strip() or None
-            if add:
-                await admin_add(guild_id, target_id, n, actor_id=inter.user.id, reason=reason)
-            else:
-                # Pas d'erreur si n > solde dispo : admin_remove() clampe à 0
-                # (pas de dette en V1, cf. utils.managers.eco_manager).
-                await admin_remove(guild_id, target_id, n, actor_id=inter.user.id, reason=reason)
             await _rerender(inter, guild_id, target_id, bot, author_id)
+            if inter.guild is not None:
+                await log_admin_change(inter.guild, result, actor_id=inter.user.id, reason=reason)
 
         modal = EcoAmountReasonModal(title=f"{action_label} de l'argent", on_submit_amount=on_submit)
         await interaction.response.send_modal(modal)

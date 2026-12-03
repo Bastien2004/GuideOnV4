@@ -7,7 +7,8 @@ de Paul : 80$ sur le serveur A et 98821$ sur le serveur B ne permettent
 pas d'acheter un objet à 98880 sur le serveur C).
 
 - EcoConfig : 1 ligne par serveur (PK = guild_id). Config du système :
-  montant du /eco daily (200$ par défaut), activation du leaderboard.
+  montant du /eco daily (200$ par défaut), activation du leaderboard,
+  monnaie du serveur (nom + symbole/emoji) et salon des logs économie.
   Équivalent de InviteConfig / ExpConfig.
 
 - EcoAccount : 1 ligne par (serveur, membre). Solde courant (balance) et
@@ -15,6 +16,9 @@ pas d'acheter un objet à 98880 sur le serveur C).
   le cooldown GLISSANT de 24h (last_daily_at + 24h <= now, pas un reset
   à heure fixe). Le solde ne descend jamais sous 0 — clampé côté manager
   (utils.managers.eco_manager), pas de notion de dette en V1.
+  Quand un membre quitte le serveur, son solde est remis à 0 mais la
+  ligne est CONSERVÉE (last_daily_at compris) : sinon quitter/revenir
+  permettrait de réclamer un nouveau daily immédiatement.
 
 - EcoTransactionLog : historique append-only de tout mouvement de solde
   (gain /eco daily, ajustement admin via /eco gestion). Répond à "qui a
@@ -34,7 +38,7 @@ from __future__ import annotations
 import enum
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, Index, Integer, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from utils.db.base import Base, TimestampMixin
@@ -42,22 +46,23 @@ from utils.db.base import Base, TimestampMixin
 # Valeurs par défaut de la config.
 DEFAULT_DAILY_AMOUNT = 200
 DEFAULT_LEADERBOARD_ENABLED = True
+DEFAULT_CURRENCY_NAME = "Dollars"
+DEFAULT_CURRENCY_SYMBOL = "$"
 
 
 class EcoTransactionType(str, enum.Enum):
     """Type de mouvement enregistré dans EcoTransactionLog.
 
-    V1 : seulement les 3 valeurs ci-dessous (daily + gestion admin).
-    Prévu pour grandir (ex: SHOP_PURCHASE, TRANSFER) sans migration de
-    structure — seulement d'ajout de valeur à cet enum + une migration
-    qui l'enregistre côté DB (native_enum=False : stocké en texte, donc
-    aucun ALTER TYPE nécessaire à l'ajout d'une valeur, cf. `native_enum`
-    plus bas).
+    Prévu pour grandir (ex: SHOP_PURCHASE, TRANSFER) SANS migration :
+    native_enum=False stocke la valeur en texte (VARCHAR(16)) et
+    SQLAlchemy ne crée pas de contrainte CHECK, donc ajouter une valeur
+    ici suffit. Seule contrainte : 16 caractères maximum par valeur.
     """
 
     DAILY = "daily"
     ADMIN_ADD = "admin_add"
     ADMIN_REMOVE = "admin_remove"
+    MEMBER_LEFT = "member_left"  # départ du serveur : solde remis à 0
 
 
 class EcoConfig(Base, TimestampMixin):
@@ -86,11 +91,30 @@ class EcoConfig(Base, TimestampMixin):
         server_default="true",
     )
 
+    # Monnaie du serveur : nom affiché dans les textes ("GuideCoins") et
+    # symbole collé aux montants ("1 250 🪙"). Le symbole peut être un
+    # emoji Unicode, un emoji personnalisé "<:nom:id>" ou un court texte.
+    currency_name: Mapped[str] = mapped_column(
+        String(32), default=DEFAULT_CURRENCY_NAME, nullable=False,
+        server_default=DEFAULT_CURRENCY_NAME,
+    )
+    currency_symbol: Mapped[str] = mapped_column(
+        String(64), default=DEFAULT_CURRENCY_SYMBOL, nullable=False,
+        server_default=DEFAULT_CURRENCY_SYMBOL,
+    )
+
+    # Salon des logs économie (ajouts/retraits admin, départs, config).
+    # None = pas de logs.
+    log_channel_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
     def to_dict(self) -> dict:
         """Représentation dict de la config (clés stables pour la view/manager)."""
         return {
             "daily_amount": self.daily_amount,
             "leaderboard_enabled": self.leaderboard_enabled,
+            "currency_name": self.currency_name,
+            "currency_symbol": self.currency_symbol,
+            "log_channel_id": self.log_channel_id,
         }
 
     def __repr__(self) -> str:  # pragma: no cover - debug only
@@ -129,6 +153,8 @@ class EcoAccount(Base, TimestampMixin):
     __table_args__ = (
         # Classement : lister/trier les membres d'un serveur.
         Index("ix_eco_accounts_guild", "guild_id"),
+        # Classement trié directement en base (ORDER BY balance DESC LIMIT n).
+        Index("ix_eco_accounts_guild_balance", "guild_id", "balance"),
     )
 
     def to_dict(self) -> dict:
