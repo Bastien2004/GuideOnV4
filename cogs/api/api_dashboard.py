@@ -1159,6 +1159,15 @@ class ExpUpdate(_Body):
     boost_percent: int | None = Field(default=None, ge=0, le=500)
     levelup_announce_enabled: bool | None = None
     levelup_channel_id: Snowflake | None = None
+    # Salons / catégories et rôles sans gain d'EXP (liste complète, remplace l'existante).
+    excluded_channel_ids: list[Snowflake] | None = Field(default=None, max_length=exp_mgr.MAX_EXCLUDED_CHANNELS)
+    excluded_role_ids: list[Snowflake] | None = Field(default=None, max_length=exp_mgr.MAX_EXCLUDED_ROLES)
+    # card_style n'est volontairement pas exposé (réservé aux développeurs pour le moment).
+
+
+_EXP_EXCLUDABLE_CHANNELS = (
+    discord.TextChannel, discord.VoiceChannel, discord.StageChannel, discord.ForumChannel, discord.CategoryChannel,
+)
 
 
 @router.get("/guilds/{guild_id}/exp")
@@ -1172,7 +1181,8 @@ async def exp_get(ctx: GuildCtx = Depends(guild_access("exp_config"))):
 async def exp_update(payload: ExpUpdate, ctx: GuildCtx = Depends(guild_access("exp_config"))):
     data = _changes(payload)
 
-    for key in ("enabled", "exp_per_message", "exp_per_voice_minute", "boost_percent", "levelup_announce_enabled"):
+    for key in ("enabled", "exp_per_message", "exp_per_voice_minute", "boost_percent", "levelup_announce_enabled",
+                "excluded_channel_ids", "excluded_role_ids"):
         if key in data and data[key] is None:
             raise _fail(422, f"{key} ne peut pas être null.")
 
@@ -1180,6 +1190,23 @@ async def exp_update(payload: ExpUpdate, ctx: GuildCtx = Depends(guild_access("e
         data["boost_role_id"] = _opt_role(ctx, data["boost_role_id"], "Rôle boost")
     if "levelup_channel_id" in data:
         data["levelup_channel_id"] = _opt_text_channel(ctx, data["levelup_channel_id"], "Salon des level-up")
+    if "excluded_channel_ids" in data:
+        ids = list(dict.fromkeys(data["excluded_channel_ids"]))
+        for cid in ids:
+            if not isinstance(ctx.guild.get_channel(cid), _EXP_EXCLUDABLE_CHANNELS):
+                raise _fail(422, f"Salon exclu : salon ou catégorie {cid} introuvable sur ce serveur.")
+        data["excluded_channel_ids"] = ids
+    if "excluded_role_ids" in data:
+        data["excluded_role_ids"] = [_role(ctx, rid, label="Rôle exclu").id for rid in dict.fromkeys(data["excluded_role_ids"])]
+
+    # Annonce activée = salon obligatoire (sinon l'option paraît active mais n'annonce rien).
+    current = await exp_mgr.load_exp_config(ctx.gid)
+    channel_after = data["levelup_channel_id"] if "levelup_channel_id" in data else current.get("levelup_channel_id")
+    announce_after = data.get("levelup_announce_enabled", current.get("levelup_announce_enabled", False))
+    if announce_after and not channel_after:
+        if data.get("levelup_announce_enabled"):
+            raise _fail(422, "levelup_announce_enabled : choisissez d'abord un salon des level-up (levelup_channel_id).")
+        data["levelup_announce_enabled"] = False  # salon retiré → annonce coupée, comme dans /exp config
 
     return {"config": await exp_mgr.save_exp_config(ctx.gid, data)}
 
