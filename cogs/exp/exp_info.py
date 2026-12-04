@@ -52,7 +52,8 @@ async def exp_info(interaction: discord.Interaction) -> None:
     try:
         cfg = await load_exp_config(interaction.guild.id)
         view = await ExpInfoView.create(guild=interaction.guild, cfg=cfg, owner_id=interaction.user.id)
-        await interaction.followup.send(view=view)
+        # Aucune mention ne notifie (le rôle boost est affiché par mention).
+        await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:
         log.exception("[EXP INFO] Affichage de l'interface échoué (guild=%s)", interaction.guild.id)

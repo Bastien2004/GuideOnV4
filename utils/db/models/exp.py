@@ -18,7 +18,7 @@ Tous les IDs Discord (snowflakes) sont en BigInteger.
 """
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Boolean, Index, Integer
+from sqlalchemy import JSON, BigInteger, Boolean, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from utils.db.base import Base, TimestampMixin
@@ -26,6 +26,7 @@ from utils.db.base import Base, TimestampMixin
 # Valeurs par defaut de la config (reprises de la V3).
 DEFAULT_EXP_PER_MESSAGE = 10
 DEFAULT_EXP_PER_VOICE_MINUTE = 2
+DEFAULT_CARD_STYLE = "classic"
 
 
 class ExpConfig(Base, TimestampMixin):
@@ -61,6 +62,18 @@ class ExpConfig(Base, TimestampMixin):
     )
     levelup_channel_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
+    # Exclusions (2026-12) : aucun gain d'EXP dans ces salons (messages et
+    # vocal ; un fil hérite de son salon parent) ni pour les membres qui ont
+    # un de ces rôles. Listes d'IDs (JSON).
+    excluded_channel_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False, server_default="[]")
+    excluded_role_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False, server_default="[]")
+
+    # Style de la carte /exp level (cf. utils/exp_image.py::CARD_STYLES).
+    # Réglable pour l'instant uniquement par l'équipe dev dans /exp config.
+    card_style: Mapped[str] = mapped_column(
+        String(16), default=DEFAULT_CARD_STYLE, nullable=False, server_default=DEFAULT_CARD_STYLE
+    )
+
     def to_dict(self) -> dict:
         """Representation dict de la config (cles stables pour la view/manager)."""
         return {
@@ -71,6 +84,9 @@ class ExpConfig(Base, TimestampMixin):
             "boost_percent": self.boost_percent,
             "levelup_announce_enabled": self.levelup_announce_enabled,
             "levelup_channel_id": self.levelup_channel_id,
+            "excluded_channel_ids": list(self.excluded_channel_ids or []),
+            "excluded_role_ids": list(self.excluded_role_ids or []),
+            "card_style": self.card_style or DEFAULT_CARD_STYLE,
         }
 
     def __repr__(self) -> str:  # pragma: no cover - debug only
@@ -99,6 +115,8 @@ class ExpUser(Base, TimestampMixin):
     __table_args__ = (
         # Classement : tri des membres d'un serveur par EXP.
         Index("ix_exp_users_guild", "guild_id"),
+        # Classement trié en base (ORDER BY total_exp DESC LIMIT n).
+        Index("ix_exp_users_guild_total", "guild_id", "total_exp"),
     )
 
     def to_dict(self) -> dict:

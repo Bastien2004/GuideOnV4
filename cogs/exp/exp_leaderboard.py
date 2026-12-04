@@ -1,5 +1,10 @@
 """
 cogs/exp/exp_leaderboard.py — Affiche le classement d'EXP du serveur.
+
+Le classement est lu en SQL par paquets (trié EXP décroissante puis ID, donc
+stable) : seuls les membres encore présents sont gardés, jusqu'à
+LEADERBOARD_MAX. Avant : toutes les lignes étaient chargées et triées en
+Python, et les membres partis occupaient des places.
 """
 
 from __future__ import annotations
@@ -15,13 +20,38 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container, info_container
 from utils.error_handler import handle_app_command_error
-from utils.managers.exp_manager import get_leaderboard
+from utils.managers.exp_manager import get_leaderboard, load_exp_config
 
 from views.exp.leaderboard_view import ExpLeaderboardView
 
 log = logging.getLogger(__name__)
 
 LEADERBOARD_MAX = 100
+BATCH_SIZE = 200
+MAX_BATCHES = 10  # au pire 2 000 lignes lues si beaucoup de membres sont partis
+
+
+async def collect_present_entries(guild: discord.Guild, *, limit: int = LEADERBOARD_MAX) -> list[tuple[int, int]]:
+    """(user_id, total_exp) des membres encore présents, dans l'ordre du classement.
+
+    Si la liste des membres du serveur n'est pas entièrement connue du bot,
+    un membre absent du cache est gardé (mieux vaut l'afficher que le cacher à tort).
+    """
+    cache_complete = guild.chunked
+    present: list[tuple[int, int]] = []
+    for batch in range(MAX_BATCHES):
+        rows = await get_leaderboard(guild.id, limit=BATCH_SIZE, offset=batch * BATCH_SIZE)
+        for uid, exp in rows:
+            if exp <= 0:
+                continue
+            if guild.get_member(uid) is None and cache_complete:
+                continue
+            present.append((uid, exp))
+            if len(present) >= limit:
+                return present
+        if len(rows) < BATCH_SIZE:
+            break
+    return present
 
 
 # ============================================================
@@ -35,6 +65,13 @@ async def exp_leaderboard(interaction: discord.Interaction) -> None:
 
     # 🛡️ Vérification ban utilisateur.
     if not await verifier_ban_utilisateur(interaction):
+        return
+
+    # 🔌 Système désactivé.
+    if not (await load_exp_config(interaction.guild.id)).get("enabled", False):
+        await interaction.response.send_message(
+            view=error_container("Le système d'**EXP** est désactivé sur ce serveur."), ephemeral=True,
+        )
         return
 
     # 🕒 Defer.
@@ -52,8 +89,7 @@ async def exp_leaderboard(interaction: discord.Interaction) -> None:
 
     # 🧩 Récupère le classement d'EXP.
     try:
-        entries = await get_leaderboard(interaction.guild.id, limit=LEADERBOARD_MAX, offset=0)
-        entries = [(uid, exp) for uid, exp in entries if exp > 0]
+        entries = await collect_present_entries(interaction.guild)
 
         if not entries:
             await interaction.followup.send(

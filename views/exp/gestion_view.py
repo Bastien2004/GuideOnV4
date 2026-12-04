@@ -1,5 +1,11 @@
 """
 views/exp/gestion_view.py — Interface de gestion de l'EXP d'un membre.
+
+  - Ajout / retrait / réinitialisation journalisés dans les logs de
+    modération (EXP et niveau avant → après).
+  - La réinitialisation demande confirmation DANS l'interface (avant : un
+    second message éphémère, et c'est lui qui était modifié au lieu de
+    l'interface de gestion, qui gardait l'ancienne EXP).
 """
 
 from __future__ import annotations
@@ -7,16 +13,17 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
-from utils.managers.exp_manager import add_exp, get_user_exp, level_progress, remove_exp, reset_exp, text_progress_bar
+from utils.managers.exp_manager import (
+    add_exp, get_user_exp, exp_to_level, level_progress, remove_exp, reset_exp, text_progress_bar,
+)
+from utils.managers.mod_log_manager import log_mod_action
 
 from views._components.base_view import BaseLayoutView
-from views._components.confirm_view import ConfirmView
 from views._components.text_modal import TextModal
 
 log = logging.getLogger(__name__)
@@ -95,7 +102,6 @@ def _guard(author_id: Optional[int]):
             )
             return False
 
-        member = interaction.user
         if not is_admin(interaction):
             await interaction.response.send_message(
                 view=error_container("Vous devez être **Administrateur** pour réaliser cette action."),
@@ -149,11 +155,14 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
                 )
                 return
 
+            before = await get_user_exp(guild_id, target_id)
             if add:
-                await add_exp(guild_id, target_id, amount)
+                result = await add_exp(guild_id, target_id, amount)
             else:
-                await remove_exp(guild_id, target_id, amount)
+                result = await remove_exp(guild_id, target_id, amount)
             await _rerender(inter, guild_id, target_id, bot, author_id)
+            await _log(guild_id, inter.user.id, target_id, f"{'Ajout' if add else 'Retrait'} de {amount:,} EXP",
+                       before, result.total_exp)
 
         modal = TextModal(
             title=f"{action_label} de l'EXP",
@@ -166,36 +175,67 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
     return cb
 
 
+async def _log(guild_id: int, moderator_id: int, target_id: int, action: str, before: int, after: int) -> None:
+    """Journalise une modification manuelle d'EXP (salon de logs de modération, si configuré)."""
+    try:
+        await log_mod_action(
+            guild_id, f"EXP : {action}", moderator_id, target_id, "Ajustement manuel (/exp gestion)",
+            extra=f"EXP : {before:,} → {after:,} · Niveau : {exp_to_level(before)} → {exp_to_level(after)}",
+        )
+    except Exception:
+        log.exception("[EXP] Journalisation de l'ajustement échouée (guild=%s)", guild_id)
+
+
+def create_reset_confirm_view(guild_id, target_id, bot, author_id) -> BaseLayoutView:
+    """Demande de confirmation affichée à la place de l'interface de gestion."""
+    view = BaseLayoutView(owner_id=author_id, timeout=600)
+    container = Container()
+    container.add_item(TextDisplay("# ⚠️ Réinitialiser l'EXP"))
+    container.add_item(Separator())
+    container.add_item(TextDisplay(f"Remettre l'**EXP** de <@{target_id}> à **zéro** ?\n-# Action irréversible."))
+    btn_ok = Button(label="Réinitialiser", style=ButtonStyle.danger, emoji="<:recharger:1495444327629852703>")
+    btn_ok.callback = _cb_reset_confirm(guild_id, target_id, bot, author_id)
+    btn_no = Button(label="Annuler", style=ButtonStyle.secondary)
+    btn_no.callback = _cb_back(guild_id, target_id, bot, author_id)
+    container.add_item(ActionRow(btn_ok, btn_no))
+    container.add_item(Separator())
+    container.add_item(TextDisplay("-# GuideOn Studio"))
+    view.add_item(container)
+    return view
+
+
 def _cb_reset(guild_id, target_id, bot, author_id):
-    """Gère le bouton de reset de l'EXP."""
+    """Gère le bouton de reset de l'EXP (affiche la confirmation)."""
 
     check = _guard(author_id)
 
     async def cb(interaction: Interaction):
         if not await check(interaction):
             return
+        await interaction.response.edit_message(view=create_reset_confirm_view(guild_id, target_id, bot, author_id))
+    return cb
 
-        confirm = ConfirmView(
-            owner_id=author_id or interaction.user.id,
-            question="Réinitialiser l'**EXP** de ce membre à zéro ?",
-            confirm_label="Réinitialiser",
-            cancel_label="Annuler",
-            confirm_style=ButtonStyle.danger,
-        )
-        await interaction.response.send_message(view=confirm, ephemeral=True)
-        await confirm.wait()
 
-        if not confirm.confirmed:
+def _cb_reset_confirm(guild_id, target_id, bot, author_id):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
             return
-
+        before = await get_user_exp(guild_id, target_id)
         await reset_exp(guild_id, target_id)
-        new_view = await create_gestion_view(guild_id, target_id, bot, author_id)
-        if new_view is None:
+        await _rerender(interaction, guild_id, target_id, bot, author_id)
+        await _log(guild_id, interaction.user.id, target_id, "Réinitialisation", before, 0)
+    return cb
+
+
+def _cb_back(guild_id, target_id, bot, author_id):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
             return
-        try:
-            await interaction.edit_original_response(view=new_view)
-        except (discord.NotFound, discord.HTTPException):
-            log.warning("[EXP] Mise à jour de l'interface impossible (message introuvable)")
+        await _rerender(interaction, guild_id, target_id, bot, author_id)
     return cb
 
 

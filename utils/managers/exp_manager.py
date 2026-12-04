@@ -19,9 +19,10 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from utils.db.models.exp import (
+    DEFAULT_CARD_STYLE,
     DEFAULT_EXP_PER_MESSAGE,
     DEFAULT_EXP_PER_VOICE_MINUTE,
     ExpConfig,
@@ -190,14 +191,23 @@ DEFAULT_CONFIG: dict = {
     # views/exp/config_view.py et cogs/events/exp_listener.py).
     "levelup_announce_enabled": False,
     "levelup_channel_id": None,
+    "excluded_channel_ids": [],
+    "excluded_role_ids": [],
+    "card_style": DEFAULT_CARD_STYLE,
 }
+
+MAX_EXCLUDED_CHANNELS = 25
+MAX_EXCLUDED_ROLES = 25
 
 _config_cache: dict[int, tuple[dict, float]] = {}
 _config_cache_lock = asyncio.Lock()
 
 
 def _default_config() -> dict:
-    return DEFAULT_CONFIG.copy()
+    cfg = DEFAULT_CONFIG.copy()
+    cfg["excluded_channel_ids"] = []
+    cfg["excluded_role_ids"] = []
+    return cfg
 
 
 async def load_exp_config(guild_id: int) -> dict:
@@ -366,30 +376,34 @@ async def reset_exp(guild_id: int, user_id: int) -> ExpMutationResult:
 # ============================================================
 
 async def get_leaderboard(guild_id: int, limit: int = 100, offset: int = 0) -> list[tuple[int, int]]:
-    """Classement des membres d'un serveur, tries par EXP totale decroissante."""
-    async with get_session() as session:
-        rows = (
-            await session.execute(select(ExpUser).where(ExpUser.guild_id == guild_id))
-        ).scalars().all()
+    """Membres ayant de l'EXP, triés EN BASE par EXP décroissante (égalité : ordre stable par ID).
 
-    ranked = sorted(rows, key=lambda r: r.total_exp, reverse=True)
-    sliced = ranked[offset : offset + limit] if limit else ranked[offset:]
-    return [(r.user_id, r.total_exp) for r in sliced]
+    Avant : toute la table du serveur était chargée puis triée en Python à
+    chaque /exp leaderboard.
+    """
+    stmt = (
+        select(ExpUser.user_id, ExpUser.total_exp)
+        .where(ExpUser.guild_id == guild_id, ExpUser.total_exp > 0)
+        .order_by(ExpUser.total_exp.desc(), ExpUser.user_id.asc())
+        .offset(offset)
+    )
+    if limit:
+        stmt = stmt.limit(limit)
+    async with get_session() as session:
+        rows = (await session.execute(stmt)).all()
+    return [(uid, exp) for uid, exp in rows]
 
 
 async def get_user_rank(guild_id: int, user_id: int) -> Optional[int]:
-    """Position (1-indexee) d'un membre dans le classement, None si aucune EXP."""
+    """Rang d'un membre (ex aequo = même rang), None s'il n'a pas d'EXP. Calculé en base."""
     exp = await get_user_exp(guild_id, user_id)
     if exp <= 0:
         return None
-
     async with get_session() as session:
-        rows = (
-            await session.execute(select(ExpUser).where(ExpUser.guild_id == guild_id))
-        ).scalars().all()
-
-    ranked = sorted(rows, key=lambda r: r.total_exp, reverse=True)
-    for index, row in enumerate(ranked, start=1):
-        if row.user_id == user_id:
-            return index
-    return None
+        above = (
+            await session.execute(
+                select(func.count()).select_from(ExpUser)
+                .where(ExpUser.guild_id == guild_id, ExpUser.total_exp > exp)
+            )
+        ).scalar_one()
+    return above + 1

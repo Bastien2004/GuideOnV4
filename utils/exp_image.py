@@ -10,10 +10,13 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 import os
+import random
+from dataclasses import dataclass, field
+from typing import Callable, Optional
 
-import aiohttp
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageFilter
 
 from utils.managers.exp_manager import level_progress, tier_name_for_level
 
@@ -21,6 +24,112 @@ log = logging.getLogger(__name__)
 
 SOURCE_PATH = os.path.join(os.path.dirname(__file__), "..", "source")
 BACKGROUND_FILENAME = "fond_exp_8.webp"
+CARD_SIZE = (934, 282)          # taille de fond_exp_8.webp (style classique)
+AVATAR_TIMEOUT_SECONDS = 10
+
+
+# ============================================================
+# 🎨 Styles de carte
+# ============================================================
+
+def _classic_background() -> Image.Image:
+    fond_path = os.path.join(SOURCE_PATH, BACKGROUND_FILENAME)
+    if os.path.exists(fond_path):
+        return Image.open(fond_path).convert("RGBA")
+    log.warning("Fond EXP introuvable (%s), fond uni utilise en secours", fond_path)
+    return Image.new("RGBA", CARD_SIZE, (30, 30, 50, 255))
+
+
+def _vertical_gradient(size: tuple[int, int], top: tuple, bottom: tuple) -> Image.Image:
+    w, h = size
+    img = Image.new("RGBA", size)
+    draw = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        color = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,)
+        draw.line([(0, y), (w, y)], fill=color)
+    return img
+
+
+def _christmas_background() -> Image.Image:
+    """Nuit d'hiver : dégradé bleu nuit, neige qui tombe, collines enneigées, guirlande lumineuse."""
+    w, h = CARD_SIZE
+    img = _vertical_gradient(CARD_SIZE, (8, 18, 48), (26, 52, 98))
+    rng = random.Random(25)  # même neige à chaque carte
+    snow = Image.new("RGBA", CARD_SIZE, (0, 0, 0, 0))
+    sd = ImageDraw.Draw(snow)
+    for _ in range(170):
+        x, y, r = rng.randint(0, w), rng.randint(0, h), rng.choice((1, 1, 2, 2, 3))
+        sd.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, rng.randint(120, 230)))
+    # Collines enneigées en bas.
+    for base, amp, phase, shade in ((h - 26, 10, 0.0, 225), (h - 12, 8, 1.7, 255)):
+        pts = [(x, base - amp * math.sin(x / 70 + phase)) for x in range(0, w + 10, 10)]
+        sd.polygon([(0, h)] + pts + [(w, h)], fill=(shade, shade, 255, 255))
+    img = Image.alpha_composite(img, snow)
+    # Guirlande en haut : fil + ampoules colorées avec halo.
+    lights = Image.new("RGBA", CARD_SIZE, (0, 0, 0, 0))
+    ld = ImageDraw.Draw(lights)
+    wire = [(x, 14 + 9 * math.sin(x / 45)) for x in range(0, w + 6, 6)]
+    ld.line(wire, fill=(30, 70, 40, 255), width=3)
+    colors = [(235, 50, 60), (255, 200, 60), (60, 200, 90), (80, 160, 255)]
+    for i, x in enumerate(range(20, w, 46)):
+        y = 14 + 9 * math.sin(x / 45) + 9
+        c = colors[i % len(colors)]
+        ld.ellipse((x - 11, y - 11, x + 11, y + 11), fill=c + (70,))
+        ld.ellipse((x - 5, y - 6, x + 5, y + 7), fill=c + (255,))
+    glow = lights.filter(ImageFilter.GaussianBlur(2))
+    img = Image.alpha_composite(img, glow)
+    return Image.alpha_composite(img, lights)
+
+
+def _minimal_dark_background() -> Image.Image:
+    """Fond uni sombre, fin liseré d'accent à gauche."""
+    img = Image.new("RGBA", CARD_SIZE, (22, 24, 30, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 6, CARD_SIZE[1]), fill=(88, 101, 242, 255))
+    return img
+
+
+@dataclass(frozen=True)
+class CardStyle:
+    key: str
+    label: str
+    emoji: str
+    description: str
+    background: Callable[[], Image.Image]
+    overlay_alpha: int = 90                       # voile noir derrière le texte (0 = aucun)
+    avatar_border: tuple = (255, 255, 255, 255)
+    tier_color: tuple = (80, 180, 255, 255)
+    level_color: tuple = (210, 210, 210, 255)
+    bar_track: tuple = (75, 75, 85, 255)
+    bar_outline: tuple = (130, 130, 140, 255)
+    bar_start: tuple = (60, 140, 255)
+    bar_end: tuple = (120, 200, 255)
+    extra: dict = field(default_factory=dict)
+
+
+CARD_STYLES: dict[str, CardStyle] = {
+    "classic": CardStyle(
+        "classic", "Classique", "🏔️", "Le style d'origine de GuideOn", _classic_background,
+    ),
+    "christmas": CardStyle(
+        "christmas", "Noël", "🎄", "Nuit enneigée et guirlande lumineuse", _christmas_background,
+        overlay_alpha=70, avatar_border=(220, 40, 50, 255), tier_color=(255, 210, 90, 255),
+        level_color=(235, 240, 255, 255), bar_track=(40, 55, 85, 255), bar_outline=(200, 210, 235, 255),
+        bar_start=(205, 35, 45), bar_end=(230, 60, 70), extra={"candy": True},
+    ),
+    "minimal_dark": CardStyle(
+        "minimal_dark", "Minimal sombre", "🌑", "Fond uni sombre, épuré", _minimal_dark_background,
+        overlay_alpha=0, avatar_border=(88, 101, 242, 255), tier_color=(120, 160, 255, 255),
+        level_color=(170, 175, 190, 255), bar_track=(40, 43, 52, 255), bar_outline=(60, 64, 75, 255),
+        bar_start=(88, 101, 242), bar_end=(130, 175, 255),
+    ),
+}
+DEFAULT_STYLE = "classic"
+
+
+def get_style(key: Optional[str]) -> CardStyle:
+    return CARD_STYLES.get(key or DEFAULT_STYLE, CARD_STYLES[DEFAULT_STYLE])
 
 _FONT_CANDIDATES_BOLD = [
     "arialbd.ttf",
@@ -61,44 +170,47 @@ def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 class ExpImageBuilder:
     """Construit l'image de niveau EXP (avatar + tier + barre de progression)."""
 
-    def __init__(self, member, total_exp: int):
+    def __init__(self, member, total_exp: int, style: Optional[str] = None):
         self.member = member
         self.total_exp = total_exp
+        self.style = get_style(style)
+
+    async def _fetch_avatar(self) -> Optional[bytes]:
+        """Avatar en 256 px via discord.py (cache CDN), avec délai maximal.
+
+        Avant : téléchargement de l'avatar en pleine taille avec aiohttp, sans
+        délai maximal (jusqu'à 5 min si le CDN traîne) ni vérification de la
+        réponse (une erreur 404 faisait planter le rendu). En cas d'échec :
+        avatar par défaut de Discord, sinon un cercle gris (cf. _render).
+        """
+        candidates = []
+        try:
+            candidates.append(self.member.display_avatar.replace(size=256, static_format="png"))
+        except Exception:
+            pass
+        default = getattr(self.member, "default_avatar", None)
+        if default is not None:
+            candidates.append(default)
+        for asset in candidates:
+            try:
+                return await asyncio.wait_for(asset.read(), timeout=AVATAR_TIMEOUT_SECONDS)
+            except Exception:
+                log.warning("[EXP] Avatar indisponible pour %s, essai suivant", getattr(self.member, "id", "?"))
+        return None
 
     async def build(self) -> io.BytesIO:
         """Récupère l'avatar (réseau, async) puis délègue tout le rendu PIL
-        (CPU-bound, bloquant) à un thread — voir _render() ci-dessous.
-
-        ⚠️ 2026-10-03 (Paul) : avant ce correctif, tout le rendu (ouverture
-        du fond, compositing, dessin du texte, barre de progression pixel
-        par pixel...) tournait directement dans cette coroutine, donc dans
-        la boucle d'évènements asyncio du bot. PIL est entièrement
-        synchrone : pendant tout le temps de rendu d'UNE image /rank, le
-        bot entier (TOUS les serveurs, pas seulement celui qui a demandé la
-        commande) était gelé — plus aucun autre évènement/commande traité,
-        et risque de heartbeat Gateway manqué sous charge. `asyncio.to_thread`
-        déporte ce travail dans un thread séparé : le rendu reste aussi
-        lent, mais il ne bloque plus le reste du bot pendant ce temps.
-        """
+        (CPU-bound, bloquant) à un thread : le reste du bot n'est jamais
+        gelé pendant le rendu (asyncio.to_thread)."""
         stats = level_progress(self.total_exp)
+        avatar_bytes = await self._fetch_avatar()
+        return await asyncio.to_thread(self._render, avatar_bytes=avatar_bytes, stats=stats)
 
-        async with aiohttp.ClientSession() as session:
-            async with session.get(self.member.display_avatar.url) as resp:
-                avatar_bytes = await resp.read()
-
-        return await asyncio.to_thread(
-            self._render, avatar_bytes=avatar_bytes, stats=stats,
-        )
-
-    def _render(self, *, avatar_bytes: bytes, stats: dict) -> io.BytesIO:
+    def _render(self, *, avatar_bytes: Optional[bytes], stats: dict) -> io.BytesIO:
         """Rendu PIL pur (synchrone, CPU-bound) — exécuté dans un thread par
         build() ci-dessus, jamais directement dans la boucle asyncio."""
-        fond_path = os.path.join(SOURCE_PATH, BACKGROUND_FILENAME)
-        if os.path.exists(fond_path):
-            background = Image.open(fond_path).convert("RGBA")
-        else:
-            log.warning("Fond EXP introuvable (%s), fond uni utilise en secours", fond_path)
-            background = Image.new("RGBA", (1200, 400), (30, 30, 50, 255))
+        st = self.style
+        background = st.background()
 
         width, height = background.size
 
@@ -109,15 +221,21 @@ class ExpImageBuilder:
         draw_overlay.rounded_rectangle(
             [margin, margin, width - margin, height - margin],
             radius=int(min(width, height) * 0.05),
-            fill=(0, 0, 0, 90),
+            fill=(0, 0, 0, st.overlay_alpha),
         )
-        background = Image.alpha_composite(background, overlay)
+        if st.overlay_alpha:
+            background = Image.alpha_composite(background, overlay)
 
         # ── Avatar (taille relative a la hauteur, centrage vertical) ──
         # (avatar_bytes déjà récupéré en async par build() avant d'entrer
         # dans ce thread — voir ci-dessus.)
         avatar_size = int(height * 0.62)
-        avatar = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA")
+        try:
+            avatar = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA") if avatar_bytes else None
+        except Exception:
+            avatar = None
+        if avatar is None:
+            avatar = Image.new("RGBA", (avatar_size, avatar_size), (120, 125, 135, 255))
         avatar = avatar.resize((avatar_size, avatar_size), Image.Resampling.LANCZOS)
 
         mask = Image.new("L", avatar.size, 0)
@@ -130,7 +248,7 @@ class ExpImageBuilder:
         border_width = 7
         contour_size = avatar_size + border_width * 2
         contour = Image.new("RGBA", (contour_size, contour_size), (0, 0, 0, 0))
-        ImageDraw.Draw(contour).ellipse((0, 0, contour_size, contour_size), fill=(255, 255, 255, 255))
+        ImageDraw.Draw(contour).ellipse((0, 0, contour_size, contour_size), fill=st.avatar_border)
         background.paste(contour, (avatar_x - border_width, avatar_y - border_width), contour)
         background.paste(avatar, (avatar_x, avatar_y), avatar)
 
@@ -180,13 +298,13 @@ class ExpImageBuilder:
         draw.text((text_x, pseudo_y), username, font=font_name, fill=(255, 255, 255, 255))
 
         # ── Tier + niveau ──
-        draw.text((text_x, tier_y), tier_name_str, font=font_medium, fill=(80, 180, 255, 255))
+        draw.text((text_x, tier_y), tier_name_str, font=font_medium, fill=st.tier_color)
         tier_width = draw.textbbox((text_x, tier_y), tier_name_str, font=font_medium)[2] - text_x
         draw.text(
             (text_x + tier_width, tier_y),
             f" — Niveau {stats['level']}",
             font=font_medium,
-            fill=(210, 210, 210, 255),
+            fill=st.level_color,
         )
 
         # ── Label EXP ──
@@ -201,8 +319,8 @@ class ExpImageBuilder:
         bar_draw.rounded_rectangle(
             [0, 0, bar_width, bar_height],
             radius=bar_radius,
-            fill=(75, 75, 85, 255),
-            outline=(130, 130, 140, 255),
+            fill=st.bar_track,
+            outline=st.bar_outline,
             width=2,
         )
 
@@ -212,10 +330,18 @@ class ExpImageBuilder:
             fill_draw = ImageDraw.Draw(fill_layer)
             for i in range(filled):
                 t = i / max(filled, 1)
-                r = int(60 + (120 - 60) * t)
-                g = int(140 + (200 - 140) * t)
-                b = 255
-                fill_draw.rectangle([2 + i, 2, 3 + i, bar_height - 2], fill=(r, g, b, 255))
+                color = tuple(int(st.bar_start[k] + (st.bar_end[k] - st.bar_start[k]) * t) for k in range(3))
+                fill_draw.rectangle([2 + i, 2, 3 + i, bar_height - 2], fill=color + (255,))
+            if st.extra.get("candy"):
+                # Rayures blanches en biais (sucre d'orge).
+                stripe = max(6, bar_height // 2)
+                for x0 in range(-bar_height, filled + bar_height, stripe * 2):
+                    fill_draw.polygon(
+                        [(2 + x0, bar_height - 2), (2 + x0 + stripe, bar_height - 2),
+                         (2 + x0 + stripe + bar_height, 2), (2 + x0 + bar_height, 2)],
+                        fill=(255, 255, 255, 235),
+                    )
+                fill_draw.rectangle([2 + filled, 0, bar_width, bar_height], fill=(0, 0, 0, 0))
 
             pill_mask = Image.new("L", (bar_width, bar_height), 0)
             ImageDraw.Draw(pill_mask).rounded_rectangle(

@@ -12,11 +12,16 @@ from utils.createur import is_creator
 from utils.managers.permission_rbac_manager import has_grade
 
 
+async def is_dev_user(user_id: int) -> bool:
+    """True si cet utilisateur (ID) est développeur."""
+
+    return is_creator(user_id) or await has_grade(user_id, "equipe_guideon.dev")
+
+
 async def is_dev(interaction: discord.Interaction) -> bool:
     """True si l'utilisateur est développeur."""
 
-    uid = interaction.user.id
-    return is_creator(uid) or await has_grade(uid, "equipe_guideon.dev")
+    return await is_dev_user(interaction.user.id)
 
 
 async def check_dev(interaction: Interaction, action: str = "effectuer cette action") -> bool:

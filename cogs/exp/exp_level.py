@@ -17,7 +17,7 @@ from utils.track_commande import tracker_commande
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 from utils.exp_image import ExpImageBuilder
-from utils.managers.exp_manager import get_user_exp
+from utils.managers.exp_manager import get_user_exp, load_exp_config
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,23 @@ async def exp_level(interaction: discord.Interaction, membre: Optional[discord.M
     if not await verifier_ban_utilisateur(interaction):
         return
 
+    target = membre or interaction.user
+
+    # 🚫 Refus des bots (avant le defer public : erreur visible seulement par l'auteur).
+    if getattr(target, "bot", False):
+        await interaction.response.send_message(
+            view=error_container("Les **bots** n'ont pas de niveau d'EXP."), ephemeral=True,
+        )
+        return
+
+    # 🔌 Système désactivé.
+    cfg = await load_exp_config(interaction.guild.id)
+    if not cfg.get("enabled", False):
+        await interaction.response.send_message(
+            view=error_container("Le système d'**EXP** est désactivé sur ce serveur."), ephemeral=True,
+        )
+        return
+
     # 🕒 Defer.
     try:
         await interaction.response.defer()
@@ -49,20 +66,10 @@ async def exp_level(interaction: discord.Interaction, membre: Optional[discord.M
     # 📊 Tracking.
     await tracker_commande(interaction, "exp_level")
 
-    target = membre or interaction.user
-
-    # 🚫 Refus des bots.
-    if isinstance(target, discord.Member) and target.bot:
-        await interaction.followup.send(
-            view=error_container("Les **bots** n'ont pas de niveau d'EXP."),
-            ephemeral=True,
-        )
-        return
-
     # 🖼️ Génération de l'image de niveau.
     try:
         total_exp = await get_user_exp(interaction.guild.id, target.id)
-        builder = ExpImageBuilder(target, total_exp)
+        builder = ExpImageBuilder(target, total_exp, style=cfg.get("card_style"))
         buffer = await builder.build()
 
         file = discord.File(buffer, filename="level.png")
@@ -70,6 +77,12 @@ async def exp_level(interaction: discord.Interaction, membre: Optional[discord.M
 
     except Exception:
         log.exception("[EXP LEVEL] Affichage de l'image level d'exp échoué (guild=%s, target=%s)", interaction.guild.id, target.id)
+        # Le defer est public : un followup « éphémère » serait public. On retire
+        # le message « réfléchit… » puis on envoie l'erreur à l'auteur seul.
+        try:
+            await interaction.delete_original_response()
+        except discord.HTTPException:
+            pass
         await interaction.followup.send(
             view=error_container("Impossible de générer l'**image** de ton level d'exp."),
             ephemeral=True,

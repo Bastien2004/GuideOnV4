@@ -84,6 +84,8 @@ class ExpInfoView(BaseLayoutView):
             f"Ce système propose une progression dynamique de **{MAX_LEVEL} niveaux**, \n"
             f"répartis en **{len(LEVEL_TIERS)} paliers**. Tous personnalisés et propres à GuideOn.\n"
         ))
+        if not self.cfg.get("enabled", False):
+            container.add_item(TextDisplay("-# ⚠️ Le gain d'EXP est actuellement **désactivé** sur ce serveur."))
         container.add_item(Separator())
 
         container.add_item(TextDisplay("### <:lister:1495445288364675192> En savoir plus :"))
@@ -130,6 +132,8 @@ class ExpInfoView(BaseLayoutView):
             "➥ **✨ Rôle boost** :\n"
             f"{txt_boost}"
         ))
+        if self.cfg.get("excluded_channel_ids") or self.cfg.get("excluded_role_ids"):
+            container.add_item(TextDisplay("-# 🚫 Certains salons ou rôles ne rapportent pas d'EXP sur ce serveur."))
         container.add_item(Separator())
 
         container.add_item(ActionRow(self._back_button()))

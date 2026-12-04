@@ -7,7 +7,13 @@ tracker_commande) : ce sont des listeners d'évènements bruts, pas des
 interactions slash.
 
   - on_message : +EXP par message (avec cooldown anti-spam en mémoire)
-  - on_voice_state_update : +EXP proportionnel au temps passé en vocal
+  - Vocal : +EXP proportionnel au temps passé en vocal, crédité toutes les
+    VOICE_CREDIT_MINUTES minutes (et au changement de salon / à la sortie)
+    au lieu d'une seule fois à la déconnexion : un redémarrage du bot ne
+    fait plus perdre que quelques minutes. Au démarrage, les membres déjà en
+    vocal sont repris (avant : jamais suivis tant qu'ils ne se reconnectaient pas).
+  - Exclusions (/exp config) : aucun gain dans les salons / catégories exclus
+    (un fil hérite de son salon), ni pour les membres ayant un rôle exclu.
   - Notification de level-up (Components V2), désormais une annonce
     PERMANENTE dans un salon dédié configurable (cf. _notify_level_up) —
     plus le message éphémère de 8s dans le salon d'origine (2026-09, cf.
@@ -22,9 +28,10 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Optional
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from utils.managers.exp_manager import add_exp, load_exp_config, tier_name_for_level
 from utils.managers.eco_shop_manager import exp_boost_multiplier
@@ -33,6 +40,26 @@ from views.exp.levelup_view import build_levelup_view
 log = logging.getLogger(__name__)
 
 MESSAGE_COOLDOWN = 60
+VOICE_CREDIT_MINUTES = 5
+
+
+def excluded_scope_ids(channel) -> set[int]:
+    """IDs à comparer aux exclusions : le salon, son parent (fil) et sa catégorie."""
+    ids = {getattr(channel, "id", None), getattr(channel, "parent_id", None), getattr(channel, "category_id", None)}
+    parent = getattr(channel, "parent", None)
+    if parent is not None:
+        ids.add(getattr(parent, "category_id", None))
+    ids.discard(None)
+    return ids
+
+
+def is_excluded(config: dict, member, channel) -> bool:
+    """True si ce membre ne doit pas gagner d'EXP ici (salon/catégorie ou rôle exclu)."""
+    excluded_channels = set(config.get("excluded_channel_ids") or [])
+    if channel is not None and excluded_channels & excluded_scope_ids(channel):
+        return True
+    excluded_roles = set(config.get("excluded_role_ids") or [])
+    return bool(excluded_roles) and any(r.id in excluded_roles for r in getattr(member, "roles", []))
 
 
 class ExpListener(commands.Cog):
@@ -42,8 +69,13 @@ class ExpListener(commands.Cog):
         # Cooldowns par serveur → {guild_id: {user_id: timestamp}}
         self._cooldowns: dict[int, dict[int, float]] = {}
 
-        # Sessions vocales → {guild_id: {user_id: join_timestamp}}
-        self._voice_sessions: dict[int, dict[int, float]] = {}
+        # Sessions vocales → {guild_id: {user_id: {"since": monotonic, "channel_id": int}}}
+        # "since" = dernier moment crédité (le reste < 1 min est conservé).
+        self._voice_sessions: dict[int, dict[int, dict]] = {}
+        self.voice_tick.start()
+
+    async def cog_unload(self) -> None:
+        self.voice_tick.cancel()
 
     # ----------------------------------------------------
     # Vérification cooldown message
@@ -95,13 +127,22 @@ class ExpListener(commands.Cog):
                 guild.id, channel_id,
             )
             return
+        if guild.me is not None:
+            perms = channel.permissions_for(guild.me)
+            can_send = perms.send_messages_in_threads if isinstance(channel, discord.Thread) else perms.send_messages
+            if not (perms.view_channel and can_send):
+                log.warning("[EXP] Pas la permission d'écrire dans le salon de level-up (guild=%s, channel=%s)",
+                            guild.id, channel.id)
+                return
 
         tier = tier_name_for_level(new_level) or "Niveau"
         tier_changed = tier_name_for_level(old_level) != tier
         view = build_levelup_view(member, new_level, tier, tier_changed=tier_changed)
 
         try:
-            await channel.send(view=view)
+            # Seul le membre concerné peut être notifié.
+            await channel.send(view=view, allowed_mentions=discord.AllowedMentions(
+                everyone=False, roles=False, users=[member]))
         except (discord.Forbidden, discord.HTTPException):
             log.warning(
                 "[EXP] Annonce de level-up impossible (guild=%s, channel=%s)", guild.id, channel.id,
@@ -123,77 +164,133 @@ class ExpListener(commands.Cog):
         config = await load_exp_config(guild_id)
         if not config.get("enabled", False):
             return
+        if is_excluded(config, message.author, message.channel):
+            return
 
         if not self._can_gain_exp(guild_id, user_id):
             return
 
         base_exp = config.get("exp_per_message", 10) * await self._shop_boost(guild_id, user_id)
-        boost_role_id = config.get("boost_role_id")
-        boost_percent = config.get("boost_percent", 0)
-        has_boost = self._has_boost_role(message.author, boost_role_id)
+        await self._grant(message.guild, message.author, base_exp, config, source="message")
 
+    async def _grant(self, guild: discord.Guild, member: discord.Member, amount: int, config: dict, *, source: str) -> None:
+        """Ajoute l'EXP (bonus du rôle boost compris) et annonce un passage de niveau."""
+        if amount <= 0:
+            return
+        has_boost = self._has_boost_role(member, config.get("boost_role_id"))
         try:
             result = await add_exp(
-                guild_id, user_id, base_exp,
-                has_boost_role=has_boost, boost_percent=boost_percent,
+                guild.id, member.id, amount,
+                has_boost_role=has_boost, boost_percent=config.get("boost_percent", 0),
             )
         except Exception:
-            log.exception("[EXP] Échec du gain d'EXP par message (guild=%s, user=%s)", guild_id, user_id)
+            log.exception("[EXP] Échec du gain d'EXP (%s) (guild=%s, user=%s)", source, guild.id, member.id)
             return
-
         if result.leveled_up:
-            await self._notify_level_up(message.guild, message.author, result.old_level, result.new_level, config)
+            await self._notify_level_up(guild, member, result.old_level, result.new_level, config)
 
     # ----------------------------------------------------
     # Gain d'EXP via vocal
     # ----------------------------------------------------
+    def _start_session(self, guild_id: int, user_id: int, channel_id: int) -> None:
+        self._voice_sessions.setdefault(guild_id, {})[user_id] = {"since": time.monotonic(), "channel_id": channel_id}
+
+    async def _credit_session(self, member: discord.Member, *, end: bool = False, new_channel_id: Optional[int] = None) -> None:
+        """Crédite les minutes entières écoulées depuis le dernier crédit.
+
+        end=True : fin de session (sortie du vocal). new_channel_id : changement
+        de salon (les minutes passées dans l'ancien salon sont créditées).
+        """
+        guild = member.guild
+        sessions = self._voice_sessions.get(guild.id, {})
+        session = sessions.get(member.id)
+        if session is None:
+            if new_channel_id is not None:
+                self._start_session(guild.id, member.id, new_channel_id)
+            return
+        now = time.monotonic()
+        minutes = int((now - session["since"]) // 60)
+        channel = guild.get_channel(session["channel_id"])
+        if end:
+            sessions.pop(member.id, None)
+        elif new_channel_id is not None:
+            sessions[member.id] = {"since": now, "channel_id": new_channel_id}
+        else:
+            session["since"] += minutes * 60  # on garde les secondes restantes
+        if minutes <= 0:
+            return
+        config = await load_exp_config(guild.id)
+        if not config.get("enabled", False) or is_excluded(config, member, channel):
+            return
+        gained = minutes * config.get("exp_per_voice_minute", 2) * await self._shop_boost(guild.id, member.id)
+        await self._grant(guild, member, gained, config, source="vocal")
+
     @commands.Cog.listener()
     async def on_voice_state_update(
         self, member: discord.Member, before: discord.VoiceState, after: discord.VoiceState
     ) -> None:
         if member.bot:
             return
+        before_id = before.channel.id if before.channel else None
+        after_id = after.channel.id if after.channel else None
+        if before_id == after_id:
+            return  # sourdine, partage d'écran… : même salon
+        if before_id is None:
+            self._start_session(member.guild.id, member.id, after_id)
+        elif after_id is None:
+            await self._credit_session(member, end=True)
+        else:
+            await self._credit_session(member, new_channel_id=after_id)
 
-        guild_id = member.guild.id
-        user_id = member.id
-        sessions = self._voice_sessions.setdefault(guild_id, {})
+    @commands.Cog.listener()
+    async def on_ready(self) -> None:
+        """Reprend les membres déjà en vocal (après un redémarrage)."""
+        resumed = 0
+        for guild in self.bot.guilds:
+            sessions = self._voice_sessions.setdefault(guild.id, {})
+            for channel in list(guild.voice_channels) + list(guild.stage_channels):
+                for member in channel.members:
+                    if member.bot or member.id in sessions:
+                        continue
+                    self._start_session(guild.id, member.id, channel.id)
+                    resumed += 1
+        if resumed:
+            log.info("[EXP] %d membre(s) déjà en vocal repris au démarrage", resumed)
 
-        # Début de session vocale.
-        if before.channel is None and after.channel is not None:
-            sessions[user_id] = time.monotonic()
-            return
+    @tasks.loop(minutes=VOICE_CREDIT_MINUTES)
+    async def voice_tick(self) -> None:
+        """Crédit régulier des sessions vocales + purge des délais entre messages expirés."""
+        for guild_id, sessions in list(self._voice_sessions.items()):
+            guild = self.bot.get_guild(guild_id)
+            for user_id in list(sessions):
+                member = guild.get_member(user_id) if guild else None
+                if member is None or member.voice is None or member.voice.channel is None:
+                    sessions.pop(user_id, None)  # parti sans évènement (coupure) : on oublie
+                    continue
+                try:
+                    await self._credit_session(member)
+                except Exception:
+                    log.exception("[EXP] Crédit vocal périodique échoué (guild=%s, user=%s)", guild_id, user_id)
+            if not sessions:
+                self._voice_sessions.pop(guild_id, None)
+        self.purge_cooldowns()
 
-        # Fin de session vocale.
-        if before.channel is not None and after.channel is None:
-            join_time = sessions.pop(user_id, None)
-            if join_time is None:
-                return
+    @voice_tick.before_loop
+    async def _before_voice_tick(self) -> None:
+        await self.bot.wait_until_ready()
 
-            config = await load_exp_config(guild_id)
-            if not config.get("enabled", False):
-                return
-
-            elapsed_minutes = int((time.monotonic() - join_time) / 60)
-            if elapsed_minutes <= 0:
-                return
-
-            exp_per_minute = config.get("exp_per_voice_minute", 2)
-            boost_role_id = config.get("boost_role_id")
-            boost_percent = config.get("boost_percent", 0)
-            has_boost = self._has_boost_role(member, boost_role_id)
-            gained = elapsed_minutes * exp_per_minute * await self._shop_boost(guild_id, user_id)
-
-            try:
-                result = await add_exp(
-                    guild_id, user_id, gained,
-                    has_boost_role=has_boost, boost_percent=boost_percent,
-                )
-            except Exception:
-                log.exception("[EXP] Échec du gain d'EXP vocal (guild=%s, user=%s)", guild_id, user_id)
-                return
-
-            if result.leveled_up:
-                await self._notify_level_up(member.guild, member, result.old_level, result.new_level, config)
+    def purge_cooldowns(self) -> int:
+        """Retire les délais entre messages déjà écoulés (sinon le dictionnaire grossit sans fin)."""
+        now = time.monotonic()
+        removed = 0
+        for guild_id in list(self._cooldowns):
+            cds = self._cooldowns[guild_id]
+            for user_id in [u for u, t in cds.items() if now - t >= MESSAGE_COOLDOWN]:
+                del cds[user_id]
+                removed += 1
+            if not cds:
+                del self._cooldowns[guild_id]
+        return removed
 
 
 # ----------------------------------------------------

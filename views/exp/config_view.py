@@ -1,5 +1,11 @@
 """
 views/exp/config_view.py — Interface de configuration du système d'EXP.
+
+  - Exclusions : salons / catégories et rôles sans gain d'EXP (fenêtre avec
+    deux menus multi-sélection, 25 maximum chacun).
+  - Salon d'annonce : le bot vérifie qu'il peut y voir et y écrire.
+  - 🎨 Style de la carte /exp level (par serveur) : section visible et
+    utilisable uniquement par les développeurs pour le moment, avec aperçu.
 """
 
 from __future__ import annotations
@@ -12,8 +18,12 @@ from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container
+from utils.exp_image import CARD_STYLES, ExpImageBuilder, get_style
 from utils.perm_admin import is_admin
-from utils.managers.exp_manager import load_exp_config, save_exp_config
+from utils.perm_dev import is_dev_user
+from utils.managers.exp_manager import (
+    MAX_EXCLUDED_CHANNELS, MAX_EXCLUDED_ROLES, get_user_exp, load_exp_config, save_exp_config,
+)
 from utils.settings import settings
 
 from views._components.base_view import BaseLayoutView
@@ -29,6 +39,11 @@ log = logging.getLogger(__name__)
 
 MAX_EXP_PER_TICK = 1000
 MAX_BOOST_PERCENT = 500
+SHOWN_EXCLUSIONS = 8  # au-delà : « +N »
+EXCLUDABLE_CHANNEL_TYPES = [
+    discord.ChannelType.text, discord.ChannelType.news, discord.ChannelType.forum,
+    discord.ChannelType.voice, discord.ChannelType.stage_voice, discord.ChannelType.category,
+]
 
 
 def _state_btn(active: bool) -> Button:
@@ -56,6 +71,36 @@ def _channel_label(channel_id: Optional[int], guild: discord.Guild) -> str:
     return channel.mention if channel is not None else f"`Salon supprimé (ID {channel_id})`"
 
 
+def _mentions(ids: list[int], resolve, kind: str) -> str:
+    """Liste courte de mentions (« Aucun » si vide, « +N » au-delà de SHOWN_EXCLUSIONS)."""
+    if not ids:
+        return "`Aucun`"
+    shown = []
+    for i in ids[:SHOWN_EXCLUSIONS]:
+        obj = resolve(i)
+        shown.append(obj.mention if obj is not None else f"`{kind} supprimé`")
+    extra = len(ids) - SHOWN_EXCLUSIONS
+    return ", ".join(shown) + (f" +{extra}" if extra > 0 else "")
+
+
+def bot_channel_problem(channel, me: Optional[discord.Member]) -> Optional[str]:
+    """Permissions manquantes au bot pour annoncer dans ce salon (None si OK)."""
+    if me is None:
+        return None
+    perms = channel.permissions_for(me)
+    missing = []
+    if not perms.view_channel:
+        missing.append("Voir le salon")
+    if isinstance(channel, discord.Thread):
+        if not perms.send_messages_in_threads:
+            missing.append("Envoyer des messages dans les fils")
+    elif not perms.send_messages:
+        missing.append("Envoyer des messages")
+    if not missing:
+        return None
+    return f"Il me manque la permission {', '.join(f'**{m}**' for m in missing)} dans {channel.mention}."
+
+
 # ============================================================
 # 🧩 Construction de l'interface
 # ============================================================
@@ -76,6 +121,9 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
     boost_percent = cfg.get("boost_percent", 0)
     levelup_announce_enabled = cfg.get("levelup_announce_enabled", False)
     levelup_channel_id = cfg.get("levelup_channel_id")
+    excluded_channel_ids = list(cfg.get("excluded_channel_ids") or [])
+    excluded_role_ids = list(cfg.get("excluded_role_ids") or [])
+    show_style = author_id is not None and await is_dev_user(author_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     container = Container()
@@ -97,7 +145,6 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
         TextDisplay(f"**💬 EXP par message**\n-# Actuel : **{per_message}**"),
         accessory=btn_per_message,
     ))
-    container.add_item(Separator())
 
     btn_per_voice = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
     btn_per_voice.callback = _cb_edit_number(guild_id, bot, author_id, key="exp_per_voice_minute", title="🎙️ EXP par minute en vocal")
@@ -159,8 +206,30 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
         container.add_item(ActionRow(clear_channel_btn))
     container.add_item(Separator())
 
+    # ── Exclusions ────────────────────────────────────────────────────
+    btn_excl = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
+    btn_excl.callback = _cb_edit_exclusions(guild_id, bot, author_id)
+    container.add_item(Section(
+        TextDisplay(
+            "**🚫 Exclusions**\n-# Aucun gain d'EXP dans ces salons / catégories (fils compris) ni pour ces rôles.\n"
+            f"-# Salons : {_mentions(excluded_channel_ids, guild.get_channel, 'Salon')}\n"
+            f"-# Rôles : {_mentions(excluded_role_ids, guild.get_role, 'Rôle')}"
+        ),
+        accessory=btn_excl,
+    ))
+    container.add_item(Separator())
+
     doc_btn = Button(label="Documentation", style=ButtonStyle.link, url=settings.doc_url, emoji="📚")
-    container.add_item(ActionRow(doc_btn))
+    bottom = ActionRow(doc_btn)
+    # ── Style de la carte (développeurs uniquement pour le moment) ───
+    # Bouton à côté de « Documentation » : l'interface reste sous la limite
+    # Discord de 40 composants (cf. tests : 39 au maximum).
+    if show_style:
+        style = get_style(cfg.get("card_style"))
+        btn_style = Button(label=f"Style carte : {style.label}", style=ButtonStyle.secondary, emoji="🎨")
+        btn_style.callback = _cb_open_style(guild_id, bot, author_id)
+        bottom.add_item(btn_style)
+    container.add_item(bottom)
     container.add_item(Separator())
     container.add_item(TextDisplay("-# GuideOn Studio"))
 
@@ -182,7 +251,6 @@ def _guard(author_id: Optional[int]):
                 ephemeral=True,
             )
             return False
-        member = interaction.user
         if not is_admin(interaction):
             await interaction.response.send_message(
                 view=error_container("Vous devez être **Administrateur** pour effectuer cette **action**."),
@@ -317,7 +385,7 @@ async def _validate_levelup_channel(interaction: Interaction, channel_id: int) -
         return "Salon introuvable sur ce serveur."
     if not isinstance(channel, (discord.TextChannel, discord.Thread)):
         return "Le salon choisi doit être un salon textuel."
-    return None
+    return bot_channel_problem(channel, guild.me)
 
 
 def _cb_pick_levelup_channel(guild_id, bot, author_id):
@@ -392,6 +460,173 @@ def _cb_pick_boost_role(guild_id, bot, author_id):
                 validate=_validate_boost_role,
             )
         )
+    return cb
+
+
+# ── Exclusions ─────────────────────────────────────────────────────
+
+class ExclusionsModal(discord.ui.Modal):
+    """Fenêtre de choix des salons / catégories et rôles exclus."""
+
+    def __init__(self, channel_ids: list[int], role_ids: list[int], on_done):
+        super().__init__(title="🚫 Exclusions EXP")
+        self._on_done = on_done
+        self.channels = discord.ui.ChannelSelect(
+            channel_types=EXCLUDABLE_CHANNEL_TYPES, placeholder="Aucun salon exclu",
+            min_values=0, max_values=MAX_EXCLUDED_CHANNELS, required=False,
+            default_values=[discord.SelectDefaultValue(id=i, type=discord.SelectDefaultValueType.channel)
+                            for i in channel_ids[:MAX_EXCLUDED_CHANNELS]],
+        )
+        self.roles = discord.ui.RoleSelect(
+            placeholder="Aucun rôle exclu", min_values=0, max_values=MAX_EXCLUDED_ROLES, required=False,
+            default_values=[discord.SelectDefaultValue(id=i, type=discord.SelectDefaultValueType.role)
+                            for i in role_ids[:MAX_EXCLUDED_ROLES]],
+        )
+        self.add_item(discord.ui.Label(
+            text="Salons / catégories exclus",
+            description="Une catégorie exclut tous ses salons ; un salon exclut ses fils.",
+            component=self.channels,
+        ))
+        self.add_item(discord.ui.Label(
+            text="Rôles exclus", description="Les membres ayant un de ces rôles ne gagnent pas d'EXP.",
+            component=self.roles,
+        ))
+
+    async def on_submit(self, interaction: Interaction) -> None:
+        await self._on_done(interaction, [c.id for c in self.channels.values], [r.id for r in self.roles.values])
+
+
+def _cb_edit_exclusions(guild_id, bot, author_id):
+    """Gère la fenêtre des exclusions."""
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        cfg = await load_exp_config(guild_id)
+
+        async def on_done(inter: Interaction, channel_ids: list[int], role_ids: list[int]):
+            if not await check(inter):
+                return
+            # Dédoublonnage + plafond (Discord limite déjà les menus à 25).
+            channel_ids = list(dict.fromkeys(channel_ids))[:MAX_EXCLUDED_CHANNELS]
+            role_ids = [i for i in dict.fromkeys(role_ids) if i != guild_id][:MAX_EXCLUDED_ROLES]
+            await save_exp_config(guild_id, {"excluded_channel_ids": channel_ids, "excluded_role_ids": role_ids})
+            await _rerender(inter, guild_id, bot, author_id)
+
+        await interaction.response.send_modal(ExclusionsModal(
+            list(cfg.get("excluded_channel_ids") or []), list(cfg.get("excluded_role_ids") or []), on_done,
+        ))
+    return cb
+
+
+# ── Style de la carte (développeurs) ───────────────────────────────
+
+def _dev_guard(author_id: Optional[int]):
+    """Auteur + administrateur + développeur."""
+    check = _guard(author_id)
+
+    async def dev_check(interaction: Interaction) -> bool:
+        if not await check(interaction):
+            return False
+        if not await is_dev_user(interaction.user.id):
+            await interaction.response.send_message(
+                view=error_container("Le choix du style est **réservé aux développeurs** pour le moment."),
+                ephemeral=True,
+            )
+            return False
+        return True
+    return dev_check
+
+
+async def create_style_view(guild_id: int, bot, author_id: Optional[int]) -> BaseLayoutView:
+    """Page de choix du style de la carte /exp level."""
+    cfg = await load_exp_config(guild_id)
+    current = get_style(cfg.get("card_style"))
+
+    view = BaseLayoutView(owner_id=author_id, timeout=600)
+    container = Container()
+    container.add_item(TextDisplay("# 🎨 Style de la carte `/exp level`"))
+    container.add_item(Separator())
+    lines = [
+        f"{s.emoji} **{s.label}**{' · ✅ actuel' if s.key == current.key else ''}\n-# {s.description}"
+        for s in CARD_STYLES.values()
+    ]
+    container.add_item(TextDisplay("\n".join(lines)))
+    container.add_item(Separator())
+
+    select = discord.ui.Select(
+        placeholder="Choisir le style du serveur",
+        options=[discord.SelectOption(label=s.label, value=s.key, emoji=s.emoji, description=s.description[:100],
+                                      default=s.key == current.key)
+                 for s in CARD_STYLES.values()],
+    )
+    select.callback = _cb_set_style(guild_id, bot, author_id, select)
+    container.add_item(ActionRow(select))
+
+    btn_preview = Button(label="Aperçu", style=ButtonStyle.primary, emoji="🖼️")
+    btn_preview.callback = _cb_preview_style(guild_id, author_id)
+    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="↩️")
+    btn_back.callback = _cb_back(guild_id, bot, author_id)
+    container.add_item(ActionRow(btn_preview, btn_back))
+    container.add_item(Separator())
+    container.add_item(TextDisplay("-# 🛠️ Réservé aux développeurs pour le moment · GuideOn Studio"))
+    view.add_item(container)
+    return view
+
+
+def _cb_open_style(guild_id, bot, author_id):
+    check = _dev_guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await interaction.response.edit_message(view=await create_style_view(guild_id, bot, author_id))
+    return cb
+
+
+def _cb_set_style(guild_id, bot, author_id, select: discord.ui.Select):
+    check = _dev_guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        key = select.values[0] if select.values else None
+        if key not in CARD_STYLES:
+            await interaction.response.send_message(view=error_container("Style **inconnu**."), ephemeral=True)
+            return
+        await save_exp_config(guild_id, {"card_style": key})
+        log.info("[EXP] Style de carte -> %s (guild=%s, par=%s)", key, guild_id, interaction.user.id)
+        await interaction.response.edit_message(view=await create_style_view(guild_id, bot, author_id))
+    return cb
+
+
+def _cb_preview_style(guild_id, author_id):
+    check = _dev_guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            cfg = await load_exp_config(guild_id)
+            member = interaction.user
+            buffer = await ExpImageBuilder(member, await get_user_exp(guild_id, member.id),
+                                           style=cfg.get("card_style")).build()
+            await interaction.followup.send(file=discord.File(buffer, filename="apercu.png"), ephemeral=True)
+        except Exception:
+            log.exception("[EXP] Aperçu du style échoué (guild=%s)", guild_id)
+            await interaction.followup.send(view=error_container("Impossible de générer l'**aperçu**."), ephemeral=True)
+    return cb
+
+
+def _cb_back(guild_id, bot, author_id):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await _rerender(interaction, guild_id, bot, author_id)
     return cb
 
 
