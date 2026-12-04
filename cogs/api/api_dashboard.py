@@ -4,7 +4,17 @@ cogs/api/api_dashboard.py — API Dashboard (configuration des serveurs depuis l
 Permet de configurer depuis le site les mêmes systèmes que sur Discord :
 Ticket · Automod · Bienvenue · Rôle réaction · Giveaway · Expérience ·
 Media link · Join to create · Auto-rôle · Anniversaires · Économie ·
-Piège anti-raid (HoneyPot) · Logs de modération.
+Boutique (économie) · Piège anti-raid (HoneyPot) · Logs de modération.
+
+Ajouts proposés par le site (2026-12-04) — repérés par « [AJOUT SITE] » :
+- Économie : chaque modification faite depuis le site est journalisée dans le
+  salon des logs économie (comme /eco config).
+- Boutique : GET/POST/PATCH/DELETE des articles (/eco articles), mêmes règles
+  et mêmes logs que sur Discord.
+- Giveaway : condition `min_account_age_days`, participations bonus par rôle,
+  modification du prix / du nombre de gagnants, prolonger / réduire,
+  reroll, liste des participants (Gold+). La fin anticipée passe par
+  `close_giveaway(..., actor_id=...)` pour être journalisée.
 
 ────────────────────────────────────────────────────────────
 🔐 Modèle de sécurité
@@ -88,6 +98,7 @@ from utils.ticket_limits import (
 from utils.managers import autorole_manager as autorole_mgr
 from utils.managers import birthday_manager as birthday_mgr
 from utils.managers import eco_manager as eco_mgr
+from utils.managers import eco_shop_manager as shop_mgr  # [AJOUT SITE]
 from utils.managers import honeypot_manager as honeypot_mgr
 from utils.managers import mod_log_manager as modlog_mgr
 
@@ -701,13 +712,247 @@ async def eco_update(payload: EcoUpdate, ctx: GuildCtx = Depends(guild_access("e
         raise _fail(422, str(exc).replace("**", ""))
     if "log_channel_id" in data:
         data["log_channel_id"] = _opt_text_channel(ctx, data["log_channel_id"], "Salon des logs économie")
-    return {"config": await eco_mgr.save_eco_config(ctx.gid, data)}
+
+    old = await eco_mgr.load_eco_config(ctx.gid)  # [AJOUT SITE] pour journaliser ce qui change vraiment
+    cfg = await eco_mgr.save_eco_config(ctx.gid, data)
+    await _log_eco_changes(ctx, old, cfg)
+    return {"config": cfg}
 
 
 @router.post("/guilds/{guild_id}/eco/reset")
 @_on_bot_loop
 async def eco_reset(ctx: GuildCtx = Depends(guild_access("eco_config"))):
-    return {"config": await eco_mgr.reset_eco_config(ctx.gid)}
+    cfg = await eco_mgr.reset_eco_config(ctx.gid)
+    await _eco_log(ctx, "**Configuration réinitialisée** depuis le site (les soldes ne sont pas touchés).")  # [AJOUT SITE]
+    return {"config": cfg}
+
+
+# [AJOUT SITE] Journalisation des réglages modifiés depuis le site -----------
+
+_ECO_LABELS = {
+    "daily_amount": "Montant du daily",
+    "leaderboard_enabled": "Classement",
+    "currency_name": "Nom de la monnaie",
+    "currency_symbol": "Symbole de la monnaie",
+    "log_channel_id": "Salon des logs",
+    "pay_enabled": "Dons (/eco pay)",
+}
+
+
+def _eco_value(key: str, value: Any) -> str:
+    if isinstance(value, bool):
+        return "activé" if value else "désactivé"
+    if key == "log_channel_id":
+        return f"<#{value}>" if value else "aucun"
+    if key == "currency_name":
+        return discord.utils.escape_markdown(str(value))
+    return str(value)
+
+
+async def _eco_log(ctx: GuildCtx, change: str) -> None:
+    """Même journal que /eco config ; une erreur de log ne fait jamais échouer la requête."""
+    try:
+        from utils.managers.eco_log_manager import log_config_change
+        await log_config_change(ctx.guild, ctx.user_id, f"{change}\n-# Depuis le site")
+    except Exception:
+        log.exception("[DASHBOARD] Log économie impossible guild=%s", ctx.gid)
+
+
+async def _log_eco_changes(ctx: GuildCtx, old: dict, new: dict) -> None:
+    lines = [
+        f"**{label}** : {_eco_value(key, new.get(key))}"
+        for key, label in _ECO_LABELS.items()
+        if old.get(key) != new.get(key)
+    ]
+    if lines:
+        await _eco_log(ctx, "\n".join(lines))
+
+
+# ============================================================
+# 🛒 BOUTIQUE (économie) — [AJOUT SITE]
+# Mêmes règles que /eco articles (views/eco/articles_view.py) :
+# article créé MASQUÉ, publication seulement s'il est complet,
+# rôle vendable (shop_role_problem), limites 15 / 25 (Gold+).
+# ============================================================
+
+ShopItemType = Literal["role", "temp_role", "item", "boost"]
+ShopBoostTarget = Literal["daily", "exp"]
+
+
+class ShopItemCreate(_Body):
+    type: ShopItemType
+    name: str = Field(min_length=1, max_length=shop_mgr.NAME_MAX)
+    price: int = Field(ge=1, le=shop_mgr.MAX_PRICE)
+    description: str | None = Field(default=None, max_length=shop_mgr.DESCRIPTION_MAX)
+    emoji: str | None = Field(default=None, max_length=100)
+    duration_seconds: int | None = Field(default=None, ge=60, le=365 * 86400)  # rôle temporaire / boost
+    role_id: Snowflake | None = None                                           # rôle / rôle temporaire
+    boost_target: ShopBoostTarget | None = None                                # boost
+
+
+class ShopItemUpdate(_Body):
+    name: str | None = Field(default=None, min_length=1, max_length=shop_mgr.NAME_MAX)
+    description: str | None = Field(default=None, max_length=shop_mgr.DESCRIPTION_MAX)  # null / "" = retirer
+    emoji: str | None = Field(default=None, max_length=100)                              # null / "" = retirer
+    price: int | None = Field(default=None, ge=1, le=shop_mgr.MAX_PRICE)
+    role_id: Snowflake | None = None
+    duration_seconds: int | None = Field(default=None, ge=60, le=365 * 86400)
+    multiplier: int | None = Field(default=None, ge=2, le=5)
+    boost_target: ShopBoostTarget | None = None
+    usable: bool | None = None
+    stock: int | None = Field(default=None, ge=0, le=shop_mgr.MAX_STOCK)                # null = illimité
+    per_member_limit: int | None = Field(default=None, ge=1, le=shop_mgr.MAX_PER_MEMBER)  # null = sans limite
+    required_role_id: Snowflake | None = None                                             # null = tout le monde
+    enabled: bool | None = None                                                           # publier / masquer
+
+
+_SHOP_NOT_NULL = ("name", "price", "usable", "enabled", "boost_target", "multiplier", "duration_seconds")
+
+
+def _shop_fail(exc: Exception) -> HTTPException:
+    return _fail(422, str(exc).replace("**", "").replace("-# ", "").replace("➥ ", ""))
+
+
+def _shop_role(ctx: GuildCtx, role_id: int, label: str) -> int:
+    """Rôle vendu : mêmes refus que sur Discord (everyone, géré, trop haut, permissions sensibles)."""
+    problem = shop_mgr.shop_role_problem(ctx.guild, ctx.guild.get_role(role_id))
+    if problem:
+        raise _fail(422, f"{label} : {problem.replace('**', '').replace('-# ', '')}")
+    return role_id
+
+
+def _shop_item_label(item: dict) -> str:
+    name = discord.utils.escape_markdown(item["name"])
+    return f"{item['emoji']} **{name}**" if item.get("emoji") else f"**{name}**"
+
+
+async def _shop_log(ctx: GuildCtx, change: str) -> None:
+    try:
+        from utils.managers.eco_log_manager import log_shop_change
+        await log_shop_change(ctx.guild, ctx.user_id, f"{change}\n-# Depuis le site")
+    except Exception:
+        log.exception("[DASHBOARD] Log boutique impossible guild=%s", ctx.gid)
+
+
+@router.get("/guilds/{guild_id}/eco/shop")
+@_on_bot_loop
+async def shop_get(ctx: GuildCtx = Depends(guild_access("eco_articles"))):
+    items = await shop_mgr.list_items(ctx.gid)
+    for item in items:
+        item["problem"] = shop_mgr.item_problem(item)  # ce qui manque pour publier (None si complet)
+    return {
+        "items": items,
+        "limits": {
+            "max_items": shop_mgr.max_items(ctx.gid),
+            "max_items_gold": shop_mgr.MAX_ITEMS_GOLD,
+            "name_max": shop_mgr.NAME_MAX,
+            "description_max": shop_mgr.DESCRIPTION_MAX,
+            "max_price": shop_mgr.MAX_PRICE,
+            "max_stock": shop_mgr.MAX_STOCK,
+            "max_per_member": shop_mgr.MAX_PER_MEMBER,
+            "min_duration_seconds": int(shop_mgr.MIN_DURATION.total_seconds()),
+            "max_duration_seconds": int(shop_mgr.MAX_DURATION.total_seconds()),
+        },
+        "types": [{"key": k, "label": v[0], "emoji": v[1]} for k, v in shop_mgr.TYPE_LABELS.items()],
+        "boost_targets": [{"key": k, "label": v[0], "emoji": v[1], "description": v[2]} for k, v in shop_mgr.BOOST_TARGETS.items()],
+        "multipliers": list(shop_mgr.MULTIPLIERS),
+        "is_gold": is_gold(ctx.gid),
+    }
+
+
+@router.post("/guilds/{guild_id}/eco/shop/items", status_code=201)
+@_on_bot_loop
+async def shop_item_create(payload: ShopItemCreate, ctx: GuildCtx = Depends(guild_access("eco_articles"))):
+    try:
+        name = shop_mgr.normalize_name(payload.name)
+        description = shop_mgr.normalize_description(payload.description)
+        emoji = shop_mgr.normalize_emoji(payload.emoji, guild_emojis=ctx.guild.emojis, get_emoji=ctx.bot.get_emoji)
+    except eco_mgr.EcoError as exc:
+        raise _shop_fail(exc)
+
+    role_id = None
+    if payload.type in ("role", "temp_role") and payload.role_id is not None:
+        role_id = _shop_role(ctx, payload.role_id, "Rôle vendu")
+    duration = payload.duration_seconds if payload.type in ("temp_role", "boost") else None
+
+    try:
+        item = await shop_mgr.create_item(
+            ctx.gid, type_=payload.type, name=name, price=payload.price, description=description,
+            emoji=emoji, duration_seconds=duration, role_id=role_id,
+            boost_target=payload.boost_target if payload.type == "boost" else None,
+        )
+    except eco_mgr.EcoError as exc:
+        raise _shop_fail(exc)
+
+    await _shop_log(ctx, f"**Article créé** : {_shop_item_label(item)} (masqué)")
+    item["problem"] = shop_mgr.item_problem(item)
+    return {"item": item}
+
+
+@router.patch("/guilds/{guild_id}/eco/shop/items/{item_id}")
+@_on_bot_loop
+async def shop_item_update(item_id: int, payload: ShopItemUpdate, ctx: GuildCtx = Depends(guild_access("eco_articles"))):
+    existing = await shop_mgr.get_item(ctx.gid, item_id)
+    if existing is None:
+        raise _fail(404, "Article introuvable sur ce serveur.")
+
+    data = _changes(payload)
+    for key in _SHOP_NOT_NULL:
+        if key in data and data[key] is None:
+            raise _fail(422, f"{key} ne peut pas être null.")
+
+    try:
+        if "name" in data:
+            data["name"] = shop_mgr.normalize_name(data["name"])
+        if "description" in data:
+            data["description"] = shop_mgr.normalize_description(data["description"])
+        if "emoji" in data:
+            data["emoji"] = shop_mgr.normalize_emoji(data["emoji"], guild_emojis=ctx.guild.emojis, get_emoji=ctx.bot.get_emoji)
+    except eco_mgr.EcoError as exc:
+        raise _shop_fail(exc)
+
+    if "role_id" in data:
+        if existing["type"] not in ("role", "temp_role"):
+            raise _fail(422, "Seuls les articles « Rôle » et « Rôle temporaire » donnent un rôle.")
+        if data["role_id"] is not None:
+            data["role_id"] = _shop_role(ctx, data["role_id"], "Rôle vendu")
+    if "required_role_id" in data and data["required_role_id"] is not None:
+        data["required_role_id"] = _role(ctx, data["required_role_id"], label="Rôle requis pour acheter").id
+    if "duration_seconds" in data and existing["type"] not in ("temp_role", "boost"):
+        raise _fail(422, "Seuls les rôles temporaires et les boosts ont une durée.")
+    if ("multiplier" in data or "boost_target" in data) and existing["type"] != "boost":
+        raise _fail(422, "Le multiplicateur et la cible ne concernent que les boosts.")
+    if "usable" in data and existing["type"] != "item":
+        raise _fail(422, "« Utilisable » ne concerne que les objets.")
+
+    # Publier : le rôle vendu doit toujours être attribuable (comme le bouton « Publier » sur Discord).
+    if data.get("enabled") and existing["type"] in ("role", "temp_role"):
+        role_id = data.get("role_id", existing.get("role_id"))
+        if role_id:
+            _shop_role(ctx, role_id, "Rôle vendu")
+
+    try:
+        item = await shop_mgr.update_item(ctx.gid, item_id, **data)
+    except eco_mgr.EcoError as exc:
+        raise _shop_fail(exc)
+
+    if "enabled" in data and data["enabled"] != existing["enabled"]:
+        change = "**Article publié**" if data["enabled"] else "**Article masqué**"
+    else:
+        change = "Modifié : " + ", ".join(sorted(data))
+    await _shop_log(ctx, f"{_shop_item_label(item)} · {change}")
+    item["problem"] = shop_mgr.item_problem(item)
+    return {"item": item}
+
+
+@router.delete("/guilds/{guild_id}/eco/shop/items/{item_id}")
+@_on_bot_loop
+async def shop_item_delete(item_id: int, ctx: GuildCtx = Depends(guild_access("eco_articles"))):
+    deleted = await shop_mgr.delete_item(ctx.gid, item_id)
+    if deleted is None:
+        raise _fail(404, "Article introuvable sur ce serveur.")
+    await _shop_log(ctx, f"**Article supprimé** : {_shop_item_label(deleted)}")
+    return {"deleted": item_id}
 
 
 # ============================================================
@@ -1497,14 +1742,34 @@ class GiveawayRequirements(_Body):
     forbidden_role_id: Snowflake | None = None
     min_invites: int | None = Field(default=None, ge=0, le=10_000)
     min_server_age_days: int | None = Field(default=None, ge=0, le=3650)
+    min_account_age_days: int | None = Field(default=None, ge=0, le=3650)  # [AJOUT SITE] âge du compte Discord
+
+
+class GiveawayBonusEntry(_Body):  # [AJOUT SITE] participations bonus (comme /giveaway create)
+    role_id: Snowflake
+    extra: int = Field(ge=1, le=gw.MAX_BONUS_EXTRA)
 
 
 class GiveawayCreate(_Body):
     prize: str = Field(min_length=1, max_length=500)
     duration_seconds: int = Field(ge=1, le=365 * 86400)
-    winners_count: int = Field(default=1, ge=1, le=100)
+    winners_count: int = Field(default=1, ge=1, le=100)  # plafond réel : gw.max_winners (15 / 25 Gold+) → 422 lisible
     channel_id: Snowflake
     requirements: GiveawayRequirements = Field(default_factory=GiveawayRequirements)
+    bonus_entries: list[GiveawayBonusEntry] = Field(default_factory=list, max_length=gw.MAX_BONUS_ROLES)  # [AJOUT SITE]
+
+
+class GiveawayUpdate(_Body):  # [AJOUT SITE] giveaway en cours : prix et nombre de gagnants
+    prize: str | None = Field(default=None, min_length=1, max_length=500)
+    winners_count: int | None = Field(default=None, ge=1, le=100)
+
+
+class GiveawayDuration(_Body):  # [AJOUT SITE] > 0 : prolonger, < 0 : réduire
+    delta_seconds: int = Field(ge=-365 * 86400, le=365 * 86400)
+
+
+class GiveawayReroll(_Body):  # [AJOUT SITE] null = remplacer tous les gagnants
+    replace: list[Snowflake] | None = Field(default=None, max_length=100)
 
 
 class BlacklistAdd(_Body):
@@ -1520,19 +1785,33 @@ async def _owned_giveaway(ctx: GuildCtx, giveaway_id: str) -> dict:
     return giveaway
 
 
+def _clean_message(text: str) -> str:
+    return text.replace("**", "").replace("-# ", "")
+
+
 @router.get("/guilds/{guild_id}/giveaways")
 @_on_bot_loop
 async def giveaways_list(ctx: GuildCtx = Depends(guild_access("giveaway_list"))):
     active = await gw.get_active_giveaways(ctx.gid)
     for g in active:
         g["participants_count"] = await gw.count_participants(g["id"])
-    return {"active": active, "ended": await gw.get_ended_giveaways(ctx.gid, limit=10)}
+    return {
+        "active": active,
+        "ended": await gw.get_ended_giveaways(ctx.gid, limit=10),
+        # [AJOUT SITE] limites à afficher dans le formulaire
+        "limits": {
+            "max_winners": gw.max_winners(ctx.gid),
+            "max_winners_gold": gw.MAX_WINNERS_GOLD,
+            "max_bonus_roles": gw.MAX_BONUS_ROLES,
+            "max_bonus_extra": gw.MAX_BONUS_EXTRA,
+        },
+        "is_gold": is_gold(ctx.gid),
+    }
 
 
 @router.post("/guilds/{guild_id}/giveaways", status_code=201)
 @_on_bot_loop
 async def giveaways_create(payload: GiveawayCreate, ctx: GuildCtx = Depends(guild_access("giveaway_create"))):
-    from datetime import timedelta
     from views.giveaway.panel_view import build_giveaway_panel
 
     channel = _text_channel(ctx, payload.channel_id, label="Salon du giveaway")
@@ -1541,6 +1820,15 @@ async def giveaways_create(payload: GiveawayCreate, ctx: GuildCtx = Depends(guil
     for key, label in (("role_id", "Rôle requis"), ("forbidden_role_id", "Rôle interdit")):
         if key in requirements:
             _role(ctx, requirements[key], label=label)
+    if requirements.get("role_id") and requirements.get("role_id") == requirements.get("forbidden_role_id"):
+        raise _fail(422, "Le rôle requis et le rôle interdit ne peuvent pas être identiques.")
+
+    bonus_entries = []
+    for entry in payload.bonus_entries:  # [AJOUT SITE]
+        role = _role(ctx, entry.role_id, label="Rôle bonus")
+        if any(b["role_id"] == role.id for b in bonus_entries):
+            raise _fail(422, f"Le rôle bonus @{role.name} est indiqué plusieurs fois.")
+        bonus_entries.append({"role_id": role.id, "extra": entry.extra})
 
     try:
         giveaway_id = await gw.create_giveaway(
@@ -1551,21 +1839,15 @@ async def giveaways_create(payload: GiveawayCreate, ctx: GuildCtx = Depends(guil
             winners_count=payload.winners_count,
             duration_seconds=payload.duration_seconds,
             requirements=requirements,
+            bonus_entries=bonus_entries,
         )
     except ValueError as exc:
         raise _fail(422, str(exc))
 
-    panel_data = {
-        "id": giveaway_id,
-        "prize": payload.prize,
-        "winners_count": payload.winners_count,
-        "end_time": datetime.now(timezone.utc) + timedelta(seconds=payload.duration_seconds),
-        "ended": False,
-        "host_id": ctx.user_id,
-        "winners": [],
-        "participants_count": 0,
-        "requirements": requirements,
-    }
+    # [AJOUT SITE] Le panneau est construit à partir du giveaway enregistré
+    # (même données que sur Discord : bonus, mode bouton, conditions…).
+    panel_data = await gw.get_giveaway(giveaway_id)
+    panel_data["participants_count"] = 0
     try:
         # 2026-12-01 : participation par bouton (le panneau le contient) —
         # plus de réaction 🎉 ; aucune notification depuis le panneau.
@@ -1581,33 +1863,112 @@ async def giveaways_create(payload: GiveawayCreate, ctx: GuildCtx = Depends(guil
     return {"giveaway": await gw.get_giveaway(giveaway_id)}
 
 
+@router.patch("/guilds/{guild_id}/giveaways/{giveaway_id}")
+@_on_bot_loop
+async def giveaways_update(giveaway_id: str, payload: GiveawayUpdate, ctx: GuildCtx = Depends(guild_access("giveaway_manage"))):
+    """[AJOUT SITE] Comme « Changer le prix » / « Nombre de gagnants » de /giveaway manage."""
+    from utils.giveaway_logic import log_action, refresh_panel_now
+
+    giveaway = await _owned_giveaway(ctx, giveaway_id)
+    if giveaway["ended"]:
+        raise _fail(409, "Ce giveaway est déjà terminé.")
+    data = _changes(payload)
+    for key in ("prize", "winners_count"):
+        if key in data and data[key] is None:
+            raise _fail(422, f"{key} ne peut pas être null.")
+    if data.get("winners_count", 1) > gw.max_winners(ctx.gid):
+        raise _fail(422, _clean_message(gw.winners_limit_message(ctx.gid)))
+
+    try:
+        updated = await gw.update_giveaway(giveaway_id, **data)
+    except ValueError as exc:
+        raise _fail(422, str(exc))
+    if updated is None:
+        raise _fail(404, "Giveaway introuvable sur ce serveur.")
+
+    await refresh_panel_now(ctx.guild, giveaway_id)
+    if "prize" in data and data["prize"] != giveaway["prize"]:
+        await log_action(ctx.gid, ctx.user_id, "Prix du giveaway modifié (site)", updated, f"Avant : {giveaway['prize'][:400]}")
+    if "winners_count" in data and data["winners_count"] != giveaway["winners_count"]:
+        await log_action(ctx.gid, ctx.user_id, "Nombre de gagnants modifié (site)", updated,
+                         f"{giveaway['winners_count']} → {data['winners_count']}")
+    return {"giveaway": updated}
+
+
+@router.post("/guilds/{guild_id}/giveaways/{giveaway_id}/duration")
+@_on_bot_loop
+async def giveaways_adjust_duration(giveaway_id: str, payload: GiveawayDuration, ctx: GuildCtx = Depends(guild_access("giveaway_manage"))):
+    """[AJOUT SITE] Prolonger (> 0) ou réduire (< 0), mêmes bornes que sur Discord
+    (il doit rester au moins 10 s ; fin au plus 1 an après la création)."""
+    from utils.giveaway_logic import adjust_end_time, log_action, refresh_panel_now
+
+    await _owned_giveaway(ctx, giveaway_id)
+    if payload.delta_seconds == 0:
+        raise _fail(422, "La durée à ajouter ou retirer ne peut pas être nulle.")
+
+    updated, error = await adjust_end_time(giveaway_id, payload.delta_seconds)
+    if error:
+        raise _fail(422, _clean_message(re.sub(r"<t:(\d+):\w>", lambda m: datetime.fromtimestamp(int(m.group(1)), timezone.utc).strftime("%d/%m/%Y %H:%M UTC"), error)))
+
+    await refresh_panel_now(ctx.guild, giveaway_id)
+    action = "Giveaway prolongé (site)" if payload.delta_seconds > 0 else "Giveaway réduit (site)"
+    await log_action(ctx.gid, ctx.user_id, action, updated, f"{payload.delta_seconds:+d} s")
+    return {"giveaway": updated}
+
+
 @router.post("/guilds/{guild_id}/giveaways/{giveaway_id}/end")
 @_on_bot_loop
 async def giveaways_end(giveaway_id: str, ctx: GuildCtx = Depends(guild_access("giveaway_manage"))):
+    # [AJOUT SITE] close_giveaway directement (claim_end atomique + log « terminé manuellement »).
+    from utils.giveaway_logic import close_giveaway
+
     giveaway = await _owned_giveaway(ctx, giveaway_id)
     if giveaway["ended"]:
         raise _fail(409, "Ce giveaway est déjà terminé.")
 
-    listener = ctx.bot.get_cog("GiveawayListener")
-    if listener is None:
-        raise _fail(503, "Le module giveaway n'est pas chargé.")
-    if giveaway_id in listener._ending:
-        raise _fail(409, "Ce giveaway est déjà en cours de clôture.")
+    winners = await close_giveaway(ctx.bot, giveaway_id, actor_id=ctx.user_id)
+    if winners is None:
+        raise _fail(409, "Ce giveaway est déjà terminé ou en cours de clôture.")
+    return {"giveaway": await gw.get_giveaway(giveaway_id), "winners": winners}
 
-    listener._ending.add(giveaway_id)
-    try:
-        await listener._close_giveaway(giveaway)
-    finally:
-        listener._ending.discard(giveaway_id)
-    return {"giveaway": await gw.get_giveaway(giveaway_id)}
+
+@router.post("/guilds/{guild_id}/giveaways/{giveaway_id}/reroll")
+@_on_bot_loop
+async def giveaways_reroll(giveaway_id: str, payload: GiveawayReroll, ctx: GuildCtx = Depends(guild_access("giveaway_manage"))):
+    """[AJOUT SITE] Reroll partiel (comme /giveaway manage) : nouveaux gagnants tirés
+    parmi les participants éligibles, en excluant tous les anciens gagnants."""
+    from utils.giveaway_logic import reroll
+
+    giveaway = await _owned_giveaway(ctx, giveaway_id)
+    if not giveaway["ended"]:
+        raise _fail(409, "Le giveaway n'est pas encore terminé.")
+
+    result = await reroll(ctx.bot, giveaway_id, replace=payload.replace, actor_id=ctx.user_id)
+    if isinstance(result, str):
+        raise _fail(422, _clean_message(result))
+    new, replaced = result
+    return {"giveaway": await gw.get_giveaway(giveaway_id), "new": new, "replaced": replaced}
+
+
+@router.get("/guilds/{guild_id}/giveaways/{giveaway_id}/participants")
+@_on_bot_loop
+async def giveaways_participants(giveaway_id: str, ctx: GuildCtx = Depends(guild_access("giveaway_manage"))):
+    """[AJOUT SITE] Liste des participants : Gold+, comme sur Discord."""
+    _require_gold(ctx, "La liste des participants")
+    await _owned_giveaway(ctx, giveaway_id)
+    participants = await gw.get_participants(giveaway_id)
+    return {"participants": participants, "count": len(participants)}
 
 
 @router.delete("/guilds/{guild_id}/giveaways/{giveaway_id}")
 @_on_bot_loop
 async def giveaways_delete(giveaway_id: str, ctx: GuildCtx = Depends(guild_access("giveaway_manage"))):
+    from utils.giveaway_logic import log_action
+
     giveaway = await _owned_giveaway(ctx, giveaway_id)
     await _best_effort_delete_message(ctx.guild, giveaway.get("channel_id"), giveaway.get("message_id"))
     await gw.delete_giveaway(giveaway_id)
+    await log_action(ctx.gid, ctx.user_id, "Giveaway supprimé (site)", giveaway)  # [AJOUT SITE]
     return {"deleted": giveaway_id}
 
 
