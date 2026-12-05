@@ -56,7 +56,7 @@ async def eco_shop(interaction: discord.Interaction) -> None:
             )
             return
         view.message = await interaction.followup.send(
-            view=view, ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none()
+            view=view, files=view.files(), ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none()
         )
     except Exception:
         log.exception("[ECO_SHOP] Affichage de la boutique échoué (guild=%s)", interaction.guild.id)

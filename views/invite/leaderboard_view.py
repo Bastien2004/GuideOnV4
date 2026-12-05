@@ -17,6 +17,13 @@ from discord.ui import Container, Separator, TextDisplay
 from views._components.paginated_view import PaginatedView
 
 
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
+EMOJI_TROPHEE = "<:trophee:1578807110882558122>"
+
+
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
@@ -43,7 +50,7 @@ class InviteLeaderboardView(PaginatedView):
         container = Container()
 
         container.add_item(TextDisplay(
-            f"# 🏆 Classement · Invitations\n-# {self.guild.name}"
+            f"# {EMOJI_TROPHEE} Classement · Invitations\n-# {self.guild.name}"
         ))
         container.add_item(Separator())
         if self.disabled_notice:

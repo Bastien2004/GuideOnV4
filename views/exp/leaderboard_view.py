@@ -20,6 +20,13 @@ from discord.ui import Container, Separator, TextDisplay
 from utils.managers.exp_manager import level_progress
 from views._components.paginated_view import PaginatedView
 
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
+EMOJI_TROPHEE = "<:trophee:1578807110882558122>"
+
+
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
@@ -55,7 +62,7 @@ class ExpLeaderboardView(PaginatedView):
         container = Container()
 
         container.add_item(TextDisplay(
-            f"# <:analyser:1495446292963528798> Classement d'expérience\n-# {self.guild.name}"
+            f"# {EMOJI_TROPHEE} Classement d'expérience\n-# {self.guild.name}"
         ))
         container.add_item(Separator())
 

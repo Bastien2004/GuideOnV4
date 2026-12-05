@@ -337,14 +337,16 @@ def _cb_preview(guild_id: int, author_id):
     async def cb(interaction: Interaction):
         if not await check(interaction):
             return
+        # L'image est téléchargée et recadrée : on répond d'abord (3 s maximum pour Discord).
+        await interaction.response.defer(ephemeral=True, thinking=True)
         view = await build_shop_view(interaction.guild, interaction.user)
         if view is None:
-            await interaction.response.send_message(view=error_container(
+            await interaction.followup.send(view=error_container(
                 "Aucun article en vente : l'aperçu sera disponible quand un article sera visible (/eco articles)."
             ), ephemeral=True)
             return
-        await interaction.response.send_message(view=view, ephemeral=True,
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await interaction.followup.send(view=view, files=view.files(), ephemeral=True,
+                                        allowed_mentions=discord.AllowedMentions.none())
     return cb
 
 
