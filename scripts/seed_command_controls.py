@@ -1,18 +1,10 @@
 """
-scripts/seed_command_controls.py — Remplit la table de maintenance (command_controls, /dev).
-
-COMMANDS = toutes les commandes du bot qui passent par verifier_commande()
-(123 au 05/12/2026, même liste que utils/command_debug.py). À tenir à jour
-quand une commande est ajoutée ou supprimée.
+scripts/seed_command_controls.py — Gestion de la table de maintenance des commandes (DEV).
 
 Usage (depuis la racine du dépôt) :
-    python -m scripts.seed_command_controls            # ajoute les commandes manquantes (rien d'autre ne change)
+    python -m scripts.seed_command_controls            # ajoute les commandes
     python -m scripts.seed_command_controls --prune    # + supprime les lignes des commandes qui n'existent plus
     python -m scripts.seed_command_controls --reset    # VIDE la table puis la remplit (états de maintenance perdus)
-
-Les commandes déjà présentes gardent leur état (activée / en maintenance),
-sauf avec --reset. Avec --reset, tout est activé sauf DISABLED.
-Le bot relit la table dans la minute (cache de command_toggle_manager).
 """
 
 import argparse
@@ -184,7 +176,6 @@ COMMANDS = [
     "ticket_wakeup",
 ]
 
-# Commandes à créer EN MAINTENANCE (désactivées) lors d'un ajout ou d'un --reset.
 DISABLED: set[str] = set()
 
 
