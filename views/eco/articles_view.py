@@ -55,6 +55,7 @@ EMOJI_SUPP = "<:supprimer:1495444051623809075>"
 EMOJI_BACK = "<:retour:1515658955190308995>"
 EMOJI_VALIDER = "<:valider:1495444292867723284>"
 EMOJI_ANNULER = "<:annuler:1495444256754761979>"
+EMOJI_SHOP = "<:magasin:1558435175862509681>"
 
 
 # ============================================================
@@ -244,7 +245,7 @@ async def create_articles_view(guild: discord.Guild, author_id: Optional[int], b
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     container = Container()
     container.add_item(TextDisplay(
-        f"# 🛒 Gestion de la boutique\n-# {len(items)} / {limit} articles · 🟢 visible · ⚫ masqué · ⚠️ incomplet"
+        f"# {EMOJI_SHOP} Gestion de la boutique\n-# {len(items)} / {limit} articles · 🟢 visible · ⚫ masqué · ⚠️ incomplet"
     ))
     container.add_item(Separator())
 
