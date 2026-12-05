@@ -1,8 +1,9 @@
 """
 views/exp/gestion_view.py — Interface de gestion de l'EXP d'un membre.
 
-  - Ajout / retrait / réinitialisation journalisés dans les logs de
-    modération (EXP et niveau avant → après).
+  - Ajout / retrait / réinitialisation journalisés dans le salon des logs
+    EXP (/exp config), pas dans les logs de modération (EXP et niveau
+    avant → après, cf. utils/managers/exp_log_manager.py).
   - La réinitialisation demande confirmation DANS l'interface (avant : un
     second message éphémère, et c'est lui qui était modifié au lieu de
     l'interface de gestion, qui gardait l'ancienne EXP).
@@ -18,10 +19,10 @@ from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
+from utils.managers.exp_log_manager import log_admin_change
 from utils.managers.exp_manager import (
-    add_exp, get_user_exp, exp_to_level, level_progress, remove_exp, reset_exp, text_progress_bar,
+    add_exp, get_user_exp, level_progress, remove_exp, reset_exp, text_progress_bar,
 )
-from utils.managers.mod_log_manager import log_mod_action
 
 from views._components.base_view import BaseLayoutView
 from views._components.text_modal import TextModal
@@ -161,8 +162,7 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
             else:
                 result = await remove_exp(guild_id, target_id, amount)
             await _rerender(inter, guild_id, target_id, bot, author_id)
-            await _log(guild_id, inter.user.id, target_id, f"{'Ajout' if add else 'Retrait'} de {amount:,} EXP",
-                       before, result.total_exp)
+            await _log(inter.guild, inter.user.id, target_id, "add" if add else "remove", before, result.total_exp)
 
         modal = TextModal(
             title=f"{action_label} de l'EXP",
@@ -175,15 +175,15 @@ def _cb_modify(guild_id, target_id, bot, author_id, *, add: bool):
     return cb
 
 
-async def _log(guild_id: int, moderator_id: int, target_id: int, action: str, before: int, after: int) -> None:
-    """Journalise une modification manuelle d'EXP (salon de logs de modération, si configuré)."""
+async def _log(guild, moderator_id: int, target_id: int, action: str, before: int, after: int) -> None:
+    """Journalise une modification manuelle d'EXP (salon des logs EXP, si configuré)."""
+    if guild is None:
+        return
     try:
-        await log_mod_action(
-            guild_id, f"EXP : {action}", moderator_id, target_id, "Ajustement manuel (/exp gestion)",
-            extra=f"EXP : {before:,} → {after:,} · Niveau : {exp_to_level(before)} → {exp_to_level(after)}",
-        )
+        await log_admin_change(guild, actor_id=moderator_id, target_id=target_id, action=action,
+                               before=before, after=after)
     except Exception:
-        log.exception("[EXP] Journalisation de l'ajustement échouée (guild=%s)", guild_id)
+        log.exception("[EXP] Journalisation de l'ajustement échouée (guild=%s)", guild.id)
 
 
 def create_reset_confirm_view(guild_id, target_id, bot, author_id) -> BaseLayoutView:
@@ -225,7 +225,7 @@ def _cb_reset_confirm(guild_id, target_id, bot, author_id):
         before = await get_user_exp(guild_id, target_id)
         await reset_exp(guild_id, target_id)
         await _rerender(interaction, guild_id, target_id, bot, author_id)
-        await _log(guild_id, interaction.user.id, target_id, "Réinitialisation", before, 0)
+        await _log(interaction.guild, interaction.user.id, target_id, "reset", before, 0)
     return cb
 
 

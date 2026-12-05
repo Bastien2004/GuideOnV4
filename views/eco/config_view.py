@@ -13,6 +13,7 @@ from discord.ui import ActionRow, Button, Container, Section, Separator, TextDis
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
+from utils.log_embed import COLOR_CONFIG
 from utils.managers.eco_log_manager import log_config_change, send_eco_log
 from utils.managers.eco_manager import (
     MAX_DAILY_AMOUNT,
@@ -343,7 +344,7 @@ def _cb_clear_log_channel(guild_id, bot, author_id):
         await send_eco_log(
             interaction.guild, "⚙️ Configuration modifiée",
             [f"**Par** : <@{interaction.user.id}>", "**Salon des logs** : désactivé"],
-            cfg=old_cfg,
+            cfg=old_cfg, color=COLOR_CONFIG,
         )
     return cb
 

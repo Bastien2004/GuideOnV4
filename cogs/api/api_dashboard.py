@@ -1162,12 +1162,54 @@ class ExpUpdate(_Body):
     # Salons / catégories et rôles sans gain d'EXP (liste complète, remplace l'existante).
     excluded_channel_ids: list[Snowflake] | None = Field(default=None, max_length=exp_mgr.MAX_EXCLUDED_CHANNELS)
     excluded_role_ids: list[Snowflake] | None = Field(default=None, max_length=exp_mgr.MAX_EXCLUDED_ROLES)
-    # card_style n'est volontairement pas exposé (réservé aux développeurs pour le moment).
+    # Salon des logs EXP (/exp gestion + configuration), distinct des logs de modération. null = désactivé.
+    log_channel_id: Snowflake | None = None
+    # Style de la carte /exp level — Gold+ uniquement. null = style par défaut (Noël pour l'instant).
+    card_style: Literal["classic", "christmas", "minimal_dark"] | None = None
 
 
 _EXP_EXCLUDABLE_CHANNELS = (
     discord.TextChannel, discord.VoiceChannel, discord.StageChannel, discord.ForumChannel, discord.CategoryChannel,
 )
+
+_EXP_LABELS = {
+    "enabled": "Statut",
+    "exp_per_message": "EXP par message",
+    "exp_per_voice_minute": "EXP par minute en vocal",
+    "boost_role_id": "Rôle boost",
+    "boost_percent": "Bonus du rôle boost (%)",
+    "levelup_announce_enabled": "Annonce de montée de niveau",
+    "levelup_channel_id": "Salon d'annonce",
+    "log_channel_id": "Salon des logs",
+    "excluded_channel_ids": "Salons exclus",
+    "excluded_role_ids": "Rôles exclus",
+    "card_style": "Style de la carte",
+}
+
+
+def _exp_value(key: str, value: Any) -> str:
+    if isinstance(value, bool):
+        return "activé" if value else "désactivé"
+    if key in ("levelup_channel_id", "log_channel_id"):
+        return f"<#{value}>" if value else "aucun"
+    if key == "boost_role_id":
+        return f"<@&{value}>" if value else "aucun"
+    if key == "excluded_channel_ids":
+        return ", ".join(f"<#{i}>" for i in value) or "aucun"
+    if key == "excluded_role_ids":
+        return ", ".join(f"<@&{i}>" for i in value) or "aucun"
+    if key == "card_style":
+        return value or "par défaut"
+    return str(value)
+
+
+async def _exp_log(ctx: GuildCtx, change: str, *, cfg: dict | None = None) -> None:
+    """Même journal que /exp config ; une erreur de log ne fait jamais échouer la requête."""
+    try:
+        from utils.managers.exp_log_manager import log_config_change
+        await log_config_change(ctx.guild, ctx.user_id, f"{change}\n-# Depuis le site", cfg=cfg)
+    except Exception:
+        log.exception("[DASHBOARD] Log EXP impossible guild=%s", ctx.gid)
 
 
 @router.get("/guilds/{guild_id}/exp")
@@ -1190,6 +1232,10 @@ async def exp_update(payload: ExpUpdate, ctx: GuildCtx = Depends(guild_access("e
         data["boost_role_id"] = _opt_role(ctx, data["boost_role_id"], "Rôle boost")
     if "levelup_channel_id" in data:
         data["levelup_channel_id"] = _opt_text_channel(ctx, data["levelup_channel_id"], "Salon des level-up")
+    if "log_channel_id" in data:
+        data["log_channel_id"] = _opt_text_channel(ctx, data["log_channel_id"], "Salon des logs EXP")
+    if "card_style" in data:
+        _require_gold(ctx, "Le style de la carte /exp level")
     if "excluded_channel_ids" in data:
         ids = list(dict.fromkeys(data["excluded_channel_ids"]))
         for cid in ids:
@@ -1208,13 +1254,25 @@ async def exp_update(payload: ExpUpdate, ctx: GuildCtx = Depends(guild_access("e
             raise _fail(422, "levelup_announce_enabled : choisissez d'abord un salon des level-up (levelup_channel_id).")
         data["levelup_announce_enabled"] = False  # salon retiré → annonce coupée, comme dans /exp config
 
-    return {"config": await exp_mgr.save_exp_config(ctx.gid, data)}
+    new = await exp_mgr.save_exp_config(ctx.gid, data)
+    lines = [
+        f"**{label}** : {_exp_value(key, new.get(key))}"
+        for key, label in _EXP_LABELS.items()
+        if current.get(key) != new.get(key)
+    ]
+    if lines:
+        # Logs désactivés par cette requête : le message part dans l'ancien salon.
+        await _exp_log(ctx, "\n".join(lines), cfg=new if new.get("log_channel_id") else current)
+    return {"config": new}
 
 
 @router.post("/guilds/{guild_id}/exp/reset")
 @_on_bot_loop
 async def exp_reset(ctx: GuildCtx = Depends(guild_access("exp_config"))):
-    return {"config": await exp_mgr.reset_exp_config(ctx.gid)}
+    old = await exp_mgr.load_exp_config(ctx.gid)
+    new = await exp_mgr.reset_exp_config(ctx.gid)
+    await _exp_log(ctx, "**Configuration réinitialisée** (valeurs par défaut)", cfg=old)
+    return {"config": new}
 
 
 # ============================================================

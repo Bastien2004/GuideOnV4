@@ -26,7 +26,6 @@ from utils.db.base import Base, TimestampMixin
 # Valeurs par defaut de la config (reprises de la V3).
 DEFAULT_EXP_PER_MESSAGE = 10
 DEFAULT_EXP_PER_VOICE_MINUTE = 2
-DEFAULT_CARD_STYLE = "classic"
 
 
 class ExpConfig(Base, TimestampMixin):
@@ -68,11 +67,16 @@ class ExpConfig(Base, TimestampMixin):
     excluded_channel_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False, server_default="[]")
     excluded_role_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False, server_default="[]")
 
-    # Style de la carte /exp level (cf. utils/exp_image.py::CARD_STYLES).
-    # Réglable pour l'instant uniquement par l'équipe dev dans /exp config.
-    card_style: Mapped[str] = mapped_column(
-        String(16), default=DEFAULT_CARD_STYLE, nullable=False, server_default=DEFAULT_CARD_STYLE
-    )
+    # Style de la carte /exp level (cf. utils/exp_image.py::CARD_STYLES),
+    # choisi dans /exp config par les serveurs Gold+. NULL = style par défaut
+    # du moment (utils/exp_image.py::DEFAULT_STYLE, Noël pour l'instant) ;
+    # un serveur qui n'est plus Gold+ repasse au style par défaut, son choix
+    # reste enregistré et revient au réabonnement.
+    card_style: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
+    # Salon des logs EXP (/exp gestion + configuration), distinct des logs
+    # de modération. NULL = pas de logs.
+    log_channel_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     def to_dict(self) -> dict:
         """Representation dict de la config (cles stables pour la view/manager)."""
@@ -86,7 +90,8 @@ class ExpConfig(Base, TimestampMixin):
             "levelup_channel_id": self.levelup_channel_id,
             "excluded_channel_ids": list(self.excluded_channel_ids or []),
             "excluded_role_ids": list(self.excluded_role_ids or []),
-            "card_style": self.card_style or DEFAULT_CARD_STYLE,
+            "card_style": self.card_style,
+            "log_channel_id": self.log_channel_id,
         }
 
     def __repr__(self) -> str:  # pragma: no cover - debug only

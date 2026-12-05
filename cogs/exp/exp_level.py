@@ -16,7 +16,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
-from utils.exp_image import ExpImageBuilder
+from utils.exp_image import ExpImageBuilder, resolve_style
 from utils.managers.exp_manager import get_user_exp, load_exp_config
 
 log = logging.getLogger(__name__)
@@ -69,7 +69,9 @@ async def exp_level(interaction: discord.Interaction, membre: Optional[discord.M
     # 🖼️ Génération de l'image de niveau.
     try:
         total_exp = await get_user_exp(interaction.guild.id, target.id)
-        builder = ExpImageBuilder(target, total_exp, style=cfg.get("card_style"))
+        # Style choisi si le serveur est Gold+, sinon style par défaut (Noël).
+        style = resolve_style(cfg.get("card_style"), interaction.guild.id)
+        builder = ExpImageBuilder(target, total_exp, style=style.key)
         buffer = await builder.build()
 
         file = discord.File(buffer, filename="level.png")

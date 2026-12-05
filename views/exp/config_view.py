@@ -3,9 +3,15 @@ views/exp/config_view.py — Interface de configuration du système d'EXP.
 
   - Exclusions : salons / catégories et rôles sans gain d'EXP (fenêtre avec
     deux menus multi-sélection, 25 maximum chacun).
-  - Salon d'annonce : le bot vérifie qu'il peut y voir et y écrire.
-  - 🎨 Style de la carte /exp level (par serveur) : section visible et
-    utilisable uniquement par les développeurs pour le moment, avec aperçu.
+  - Salons d'annonce et de logs : le bot vérifie qu'il peut y voir et y écrire.
+  - 📜 Salon des logs EXP (/exp gestion + configuration), distinct des logs
+    de modération ; chaque modification de cette interface y est journalisée.
+  - 🎨 Style de la carte /exp level (par serveur) : réservé Gold+ (sinon
+    bouton « Gold+ » qui présente l'offre), avec aperçu. Sans Gold+, la carte
+    utilise le style par défaut (Noël pour l'instant).
+  - Discord limite un message à 40 composants : l'interface en utilise 37
+    au maximum (cf. tests), d'où les gains message + vocal regroupés dans
+    une seule fenêtre et les salons en « Choisir / Retirer ».
 """
 
 from __future__ import annotations
@@ -17,10 +23,11 @@ import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
 
+from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container
-from utils.exp_image import CARD_STYLES, ExpImageBuilder, get_style
+from utils.exp_image import CARD_STYLES, DEFAULT_STYLE, ExpImageBuilder, resolve_style
 from utils.perm_admin import is_admin
-from utils.perm_dev import is_dev_user
+from utils.managers.exp_log_manager import log_config_change
 from utils.managers.exp_manager import (
     MAX_EXCLUDED_CHANNELS, MAX_EXCLUDED_ROLES, get_user_exp, load_exp_config, save_exp_config,
 )
@@ -40,6 +47,9 @@ log = logging.getLogger(__name__)
 MAX_EXP_PER_TICK = 1000
 MAX_BOOST_PERCENT = 500
 SHOWN_EXCLUSIONS = 8  # au-delà : « +N »
+DEFAULT_STYLE_VALUE = "default"  # option « Par défaut » du menu de style (enregistré : NULL)
+EMOJI_EDIT = "<:modifier:1495444144712192003>"
+EMOJI_DEL = "<:supprimer:1495444051623809075>"
 EXCLUDABLE_CHANNEL_TYPES = [
     discord.ChannelType.text, discord.ChannelType.news, discord.ChannelType.forum,
     discord.ChannelType.voice, discord.ChannelType.stage_voice, discord.ChannelType.category,
@@ -121,9 +131,9 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
     boost_percent = cfg.get("boost_percent", 0)
     levelup_announce_enabled = cfg.get("levelup_announce_enabled", False)
     levelup_channel_id = cfg.get("levelup_channel_id")
+    log_channel_id = cfg.get("log_channel_id")
     excluded_channel_ids = list(cfg.get("excluded_channel_ids") or [])
     excluded_role_ids = list(cfg.get("excluded_role_ids") or [])
-    show_style = author_id is not None and await is_dev_user(author_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     container = Container()
@@ -139,26 +149,23 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
     ))
     container.add_item(Separator())
 
-    btn_per_message = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
-    btn_per_message.callback = _cb_edit_number(guild_id, bot, author_id, key="exp_per_message", title="💬 EXP par message")
+    # ── Gains (message + vocal, une seule fenêtre) ────────────────────
+    btn_gains = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
+    btn_gains.callback = _cb_edit_gains(guild_id, bot, author_id)
     container.add_item(Section(
-        TextDisplay(f"**💬 EXP par message**\n-# Actuel : **{per_message}**"),
-        accessory=btn_per_message,
-    ))
-
-    btn_per_voice = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
-    btn_per_voice.callback = _cb_edit_number(guild_id, bot, author_id, key="exp_per_voice_minute", title="🎙️ EXP par minute en vocal")
-    container.add_item(Section(
-        TextDisplay(f"**🎙️ EXP par minute en vocal**\n-# Actuel : **{per_voice_minute}**"),
-        accessory=btn_per_voice,
+        TextDisplay(
+            "**💬 Gains d'EXP**\n"
+            f"-# Par message : **{per_message}** · Par minute en vocal : **{per_voice_minute}**"
+        ),
+        accessory=btn_gains,
     ))
     container.add_item(Separator())
 
     if boost_role_id is not None:
-        role_btn = Button(label="Retirer", style=ButtonStyle.danger, emoji="<:supprimer:1495444051623809075>")
+        role_btn = Button(label="Retirer", style=ButtonStyle.danger, emoji=EMOJI_DEL)
         role_btn.callback = _cb_clear_boost_role(guild_id, bot, author_id)
     else:
-        role_btn = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
+        role_btn = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
         role_btn.callback = _cb_pick_boost_role(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(
@@ -168,7 +175,7 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
         accessory=role_btn,
     ))
 
-    btn_percent = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
+    btn_percent = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_percent.callback = _cb_edit_number(
         guild_id, bot, author_id, key="boost_percent", title="🚀 Bonus du rôle boost (%)", max_value=MAX_BOOST_PERCENT
     )
@@ -179,8 +186,7 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
     container.add_item(Separator())
 
     # ── Annonce de montée de niveau (2026-09) ────────────────────────
-    # Remplace l'ancien message éphémère de 8s dans le salon d'origine :
-    # option explicite + salon dédié, sans quoi rien n'est jamais annoncé
+    # Option explicite + salon dédié, sans quoi rien n'est jamais annoncé
     # (cf. cogs/events/exp_listener.py::_notify_level_up).
     btn_announce = _state_btn(levelup_announce_enabled)
     btn_announce.callback = _cb_toggle_levelup_announce(guild_id, bot, author_id)
@@ -192,22 +198,31 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
         ),
         accessory=btn_announce,
     ))
-
-    channel_btn_label = "Modifier" if levelup_channel_id is not None else "Choisir"
-    channel_btn = Button(label=channel_btn_label, style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
-    channel_btn.callback = _cb_pick_levelup_channel(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(f"**📢 Salon d'annonce**\n-# Actuel : {_channel_label(levelup_channel_id, guild)}"),
-        accessory=channel_btn,
+        accessory=_channel_button(
+            levelup_channel_id,
+            pick=_cb_pick_levelup_channel(guild_id, bot, author_id),
+            clear=_cb_clear_levelup_channel(guild_id, bot, author_id),
+        ),
     ))
-    if levelup_channel_id is not None:
-        clear_channel_btn = Button(label="Retirer le salon", style=ButtonStyle.danger, emoji="<:supprimer:1495444051623809075>")
-        clear_channel_btn.callback = _cb_clear_levelup_channel(guild_id, bot, author_id)
-        container.add_item(ActionRow(clear_channel_btn))
+
+    # ── Logs EXP (distincts des logs de modération) ──────────────────
+    container.add_item(Section(
+        TextDisplay(
+            "**📜 Salon des logs**\n-# Modifications d'EXP (/exp gestion) et de la configuration.\n"
+            f"-# Actuel : {_channel_label(log_channel_id, guild)}"
+        ),
+        accessory=_channel_button(
+            log_channel_id,
+            pick=_cb_pick_log_channel(guild_id, bot, author_id),
+            clear=_cb_clear_log_channel(guild_id, bot, author_id),
+        ),
+    ))
     container.add_item(Separator())
 
     # ── Exclusions ────────────────────────────────────────────────────
-    btn_excl = Button(label="Modifier", style=ButtonStyle.secondary, emoji="<:modifier:1495444144712192003>")
+    btn_excl = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_excl.callback = _cb_edit_exclusions(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(
@@ -220,21 +235,31 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
     container.add_item(Separator())
 
     doc_btn = Button(label="Documentation", style=ButtonStyle.link, url=settings.doc_url, emoji="📚")
-    bottom = ActionRow(doc_btn)
-    # ── Style de la carte (développeurs uniquement pour le moment) ───
-    # Bouton à côté de « Documentation » : l'interface reste sous la limite
-    # Discord de 40 composants (cf. tests : 39 au maximum).
-    if show_style:
-        style = get_style(cfg.get("card_style"))
+    # ── Style de la carte (Gold+) ─────────────────────────────────────
+    if is_gold(guild_id):
+        style = resolve_style(cfg.get("card_style"), guild_id)
         btn_style = Button(label=f"Style carte : {style.label}", style=ButtonStyle.secondary, emoji="🎨")
         btn_style.callback = _cb_open_style(guild_id, bot, author_id)
-        bottom.add_item(btn_style)
-    container.add_item(bottom)
+    else:
+        btn_style = Button(label="Style carte · Gold+", style=ButtonStyle.blurple, emoji="✨")
+        btn_style.callback = _cb_style_gold_lock(author_id)
+    container.add_item(ActionRow(doc_btn, btn_style))
     container.add_item(Separator())
     container.add_item(TextDisplay("-# GuideOn Studio"))
 
     view.add_item(container)
     return view
+
+
+def _channel_button(channel_id: Optional[int], *, pick, clear) -> Button:
+    """« Choisir » si aucun salon, sinon « Retirer » (même principe que le rôle boost)."""
+    if channel_id is None:
+        btn = Button(label="Choisir", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
+        btn.callback = pick
+    else:
+        btn = Button(label="Retirer", style=ButtonStyle.danger, emoji=EMOJI_DEL)
+        btn.callback = clear
+    return btn
 
 
 # ============================================================
@@ -275,6 +300,15 @@ async def _rerender(interaction: Interaction, guild_id: int, bot, author_id):
         await interaction.response.edit_message(view=new_view)
 
 
+async def _logc(interaction: Interaction, change: str, *, cfg: Optional[dict] = None) -> None:
+    """Journalise une modification de la configuration (salon des logs EXP). Ne lève jamais."""
+    try:
+        if interaction.guild is not None:
+            await log_config_change(interaction.guild, interaction.user.id, change, cfg=cfg)
+    except Exception:
+        log.exception("[EXP] Log de configuration impossible")
+
+
 def _cb_toggle(guild_id, bot, author_id):
     """Gère le bouton d'activation."""
     check = _guard(author_id)
@@ -285,6 +319,7 @@ def _cb_toggle(guild_id, bot, author_id):
         current = (await load_exp_config(guild_id)).get("enabled", False)
         await save_exp_config(guild_id, {"enabled": not current})
         await _rerender(interaction, guild_id, bot, author_id)
+        await _logc(interaction, f"**Statut** : {'activé' if not current else 'désactivé'}")
     return cb
 
 
@@ -314,6 +349,7 @@ def _cb_edit_number(guild_id, bot, author_id, *, key: str, title: str, max_value
                 return
             await save_exp_config(guild_id, {key: n})
             await _rerender(inter, guild_id, bot, author_id)
+            await _logc(inter, f"**{CONFIG_LABELS.get(key, key)}** : {current} ➜ **{n}**")
 
         modal = TextModal(
             title=title,
@@ -327,6 +363,58 @@ def _cb_edit_number(guild_id, bot, author_id, *, key: str, title: str, max_value
     return cb
 
 
+CONFIG_LABELS = {
+    "exp_per_message": "EXP par message",
+    "exp_per_voice_minute": "EXP par minute en vocal",
+    "boost_percent": "Bonus du rôle boost (%)",
+}
+
+
+class GainsModal(discord.ui.Modal):
+    """EXP par message + EXP par minute en vocal, dans une seule fenêtre."""
+
+    def __init__(self, per_message: int, per_voice: int, on_done):
+        super().__init__(title="💬 Gains d'EXP")
+        self._on_done = on_done
+        self.per_message = discord.ui.TextInput(label="EXP par message", default=str(per_message), max_length=4)
+        self.per_voice = discord.ui.TextInput(label="EXP par minute en vocal", default=str(per_voice), max_length=4)
+        self.add_item(self.per_message)
+        self.add_item(self.per_voice)
+
+    async def on_submit(self, interaction: Interaction) -> None:
+        await self._on_done(interaction, self.per_message.value, self.per_voice.value)
+
+
+def _cb_edit_gains(guild_id, bot, author_id):
+    """Gère la fenêtre des gains (message + vocal)."""
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        cfg = await load_exp_config(guild_id)
+        old = {k: cfg.get(k, 0) for k in ("exp_per_message", "exp_per_voice_minute")}
+
+        async def on_done(inter: Interaction, per_message: str, per_voice: str):
+            values = {}
+            for key, raw in (("exp_per_message", per_message), ("exp_per_voice_minute", per_voice)):
+                raw = (raw or "").strip()
+                if not raw.isdigit() or int(raw) > MAX_EXP_PER_TICK:
+                    await inter.response.send_message(view=error_container(
+                        f"**{CONFIG_LABELS[key]}** : un nombre entier entre **0** et **{MAX_EXP_PER_TICK}**."
+                    ), ephemeral=True)
+                    return
+                values[key] = int(raw)
+            await save_exp_config(guild_id, values)
+            await _rerender(inter, guild_id, bot, author_id)
+            changes = [f"**{CONFIG_LABELS[k]}** : {old[k]} ➜ **{v}**" for k, v in values.items() if old[k] != v]
+            if changes:
+                await _logc(inter, "\n".join(changes))
+
+        await interaction.response.send_modal(GainsModal(old["exp_per_message"], old["exp_per_voice_minute"], on_done))
+    return cb
+
+
 def _cb_clear_boost_role(guild_id, bot, author_id):
     """Gère le retrait du rôle boost."""
     check = _guard(author_id)
@@ -336,6 +424,7 @@ def _cb_clear_boost_role(guild_id, bot, author_id):
             return
         await save_exp_config(guild_id, {"boost_role_id": None})
         await _rerender(interaction, guild_id, bot, author_id)
+        await _logc(interaction, "**Rôle boost** : retiré")
     return cb
 
 
@@ -374,6 +463,7 @@ def _cb_toggle_levelup_announce(guild_id, bot, author_id):
 
         await save_exp_config(guild_id, {"levelup_announce_enabled": not current})
         await _rerender(interaction, guild_id, bot, author_id)
+        await _logc(interaction, f"**Annonce de montée de niveau** : {'activée' if not current else 'désactivée'}")
     return cb
 
 
@@ -400,6 +490,7 @@ def _cb_pick_levelup_channel(guild_id, bot, author_id):
 
         async def _on_save(channel_id: int) -> None:
             await save_exp_config(guild_id, {"levelup_channel_id": channel_id})
+            await _logc(interaction, f"**Salon d'annonce** : <#{channel_id}>")
 
         async def _build_return_view():
             return await create_config_view(guild_id, bot, author_id)
@@ -429,6 +520,7 @@ def _cb_clear_levelup_channel(guild_id, bot, author_id):
             return
         await save_exp_config(guild_id, {"levelup_channel_id": None, "levelup_announce_enabled": False})
         await _rerender(interaction, guild_id, bot, author_id)
+        await _logc(interaction, "**Salon d'annonce** : retiré (annonce désactivée)")
     return cb
 
 
@@ -444,6 +536,7 @@ def _cb_pick_boost_role(guild_id, bot, author_id):
 
         async def _on_save(role_id: int) -> None:
             await save_exp_config(guild_id, {"boost_role_id": role_id})
+            await _logc(interaction, f"**Rôle boost** : <@&{role_id}>")
 
         async def _build_return_view():
             return await create_config_view(guild_id, bot, author_id)
@@ -513,6 +606,10 @@ def _cb_edit_exclusions(guild_id, bot, author_id):
             role_ids = [i for i in dict.fromkeys(role_ids) if i != guild_id][:MAX_EXCLUDED_ROLES]
             await save_exp_config(guild_id, {"excluded_channel_ids": channel_ids, "excluded_role_ids": role_ids})
             await _rerender(inter, guild_id, bot, author_id)
+            await _logc(inter, (
+                f"**Salons exclus** : {', '.join(f'<#{i}>' for i in channel_ids) or 'aucun'}\n"
+                f"**Rôles exclus** : {', '.join(f'<@&{i}>' for i in role_ids) or 'aucun'}"
+            ))
 
         await interaction.response.send_modal(ExclusionsModal(
             list(cfg.get("excluded_channel_ids") or []), list(cfg.get("excluded_role_ids") or []), on_done,
@@ -520,47 +617,111 @@ def _cb_edit_exclusions(guild_id, bot, author_id):
     return cb
 
 
-# ── Style de la carte (développeurs) ───────────────────────────────
+# ── Salon des logs EXP ─────────────────────────────────────────────
 
-def _dev_guard(author_id: Optional[int]):
-    """Auteur + administrateur + développeur."""
+def _cb_pick_log_channel(guild_id, bot, author_id):
+    """Gère la sélection du salon des logs EXP."""
     check = _guard(author_id)
 
-    async def dev_check(interaction: Interaction) -> bool:
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+
+        async def _on_save(channel_id: int) -> None:
+            await save_exp_config(guild_id, {"log_channel_id": channel_id})
+            await _logc(interaction, f"**Salon des logs** : <#{channel_id}>")
+
+        async def _build_return_view():
+            return await create_config_view(guild_id, bot, author_id)
+
+        await interaction.response.edit_message(
+            view=SelectPageView(
+                kind="channel",
+                title="📜 Salon des logs EXP",
+                description="-# Modifications d'EXP (/exp gestion) et de la configuration. Distinct des logs de modération.",
+                current_value=None,
+                owner_id=author_id,
+                on_save=_on_save,
+                build_return_view=_build_return_view,
+                validate=_validate_levelup_channel,
+            )
+        )
+    return cb
+
+
+def _cb_clear_log_channel(guild_id, bot, author_id):
+    """Désactive les logs EXP (dernier message envoyé dans l'ancien salon)."""
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        old_cfg = await load_exp_config(guild_id)
+        await save_exp_config(guild_id, {"log_channel_id": None})
+        await _rerender(interaction, guild_id, bot, author_id)
+        await _logc(interaction, "**Salon des logs** : désactivé", cfg=old_cfg)
+    return cb
+
+
+# ── Style de la carte (Gold+) ──────────────────────────────────────
+
+def _cb_style_gold_lock(author_id: Optional[int]):
+    """Serveur sans Gold+ : présente l'offre."""
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await send_gold_error(interaction)
+    return cb
+
+
+def _gold_guard(author_id: Optional[int]):
+    """Auteur + administrateur + serveur Gold+."""
+    check = _guard(author_id)
+
+    async def gold_check(interaction: Interaction) -> bool:
         if not await check(interaction):
             return False
-        if not await is_dev_user(interaction.user.id):
-            await interaction.response.send_message(
-                view=error_container("Le choix du style est **réservé aux développeurs** pour le moment."),
-                ephemeral=True,
-            )
+        if interaction.guild is None or not is_gold(interaction.guild.id):
+            await send_gold_error(interaction)
             return False
         return True
-    return dev_check
+    return gold_check
+
+
+def _style_choice_label(chosen: Optional[str]) -> str:
+    default = CARD_STYLES[DEFAULT_STYLE]
+    if chosen in CARD_STYLES:
+        s = CARD_STYLES[chosen]
+        return f"{s.emoji} **{s.label}**"
+    return f"✨ **Par défaut** (actuellement {default.emoji} {default.label})"
 
 
 async def create_style_view(guild_id: int, bot, author_id: Optional[int]) -> BaseLayoutView:
-    """Page de choix du style de la carte /exp level."""
+    """Page de choix du style de la carte /exp level (Gold+)."""
     cfg = await load_exp_config(guild_id)
-    current = get_style(cfg.get("card_style"))
+    chosen = cfg.get("card_style") if cfg.get("card_style") in CARD_STYLES else None
+    default = CARD_STYLES[DEFAULT_STYLE]
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     container = Container()
     container.add_item(TextDisplay("# 🎨 Style de la carte `/exp level`"))
     container.add_item(Separator())
-    lines = [
-        f"{s.emoji} **{s.label}**{' · ✅ actuel' if s.key == current.key else ''}\n-# {s.description}"
-        for s in CARD_STYLES.values()
-    ]
+    container.add_item(TextDisplay(f"**Style du serveur** : {_style_choice_label(chosen)}"))
+    lines = [f"{s.emoji} **{s.label}**\n-# {s.description}" for s in CARD_STYLES.values()]
+    lines.append(f"✨ **Par défaut**\n-# Suit le style GuideOn du moment (actuellement : {default.label}).")
     container.add_item(TextDisplay("\n".join(lines)))
     container.add_item(Separator())
 
-    select = discord.ui.Select(
-        placeholder="Choisir le style du serveur",
-        options=[discord.SelectOption(label=s.label, value=s.key, emoji=s.emoji, description=s.description[:100],
-                                      default=s.key == current.key)
-                 for s in CARD_STYLES.values()],
-    )
+    options = [discord.SelectOption(label=s.label, value=s.key, emoji=s.emoji, description=s.description[:100],
+                                    default=s.key == chosen)
+               for s in CARD_STYLES.values()]
+    options.append(discord.SelectOption(
+        label="Par défaut", value=DEFAULT_STYLE_VALUE, emoji="✨",
+        description=f"Style GuideOn du moment (actuellement : {default.label})"[:100], default=chosen is None,
+    ))
+    select = discord.ui.Select(placeholder="Choisir le style du serveur", options=options)
     select.callback = _cb_set_style(guild_id, bot, author_id, select)
     container.add_item(ActionRow(select))
 
@@ -570,13 +731,13 @@ async def create_style_view(guild_id: int, bot, author_id: Optional[int]) -> Bas
     btn_back.callback = _cb_back(guild_id, bot, author_id)
     container.add_item(ActionRow(btn_preview, btn_back))
     container.add_item(Separator())
-    container.add_item(TextDisplay("-# 🛠️ Réservé aux développeurs pour le moment · GuideOn Studio"))
+    container.add_item(TextDisplay("-# ✨ Avantage Gold+ · GuideOn Studio"))
     view.add_item(container)
     return view
 
 
 def _cb_open_style(guild_id, bot, author_id):
-    check = _dev_guard(author_id)
+    check = _gold_guard(author_id)
 
     async def cb(interaction: Interaction):
         if not await check(interaction):
@@ -586,23 +747,24 @@ def _cb_open_style(guild_id, bot, author_id):
 
 
 def _cb_set_style(guild_id, bot, author_id, select: discord.ui.Select):
-    check = _dev_guard(author_id)
+    check = _gold_guard(author_id)
 
     async def cb(interaction: Interaction):
         if not await check(interaction):
             return
         key = select.values[0] if select.values else None
-        if key not in CARD_STYLES:
+        if key != DEFAULT_STYLE_VALUE and key not in CARD_STYLES:
             await interaction.response.send_message(view=error_container("Style **inconnu**."), ephemeral=True)
             return
-        await save_exp_config(guild_id, {"card_style": key})
-        log.info("[EXP] Style de carte -> %s (guild=%s, par=%s)", key, guild_id, interaction.user.id)
+        stored = None if key == DEFAULT_STYLE_VALUE else key
+        await save_exp_config(guild_id, {"card_style": stored})
         await interaction.response.edit_message(view=await create_style_view(guild_id, bot, author_id))
+        await _logc(interaction, f"**Style de la carte** : {_style_choice_label(stored)}")
     return cb
 
 
 def _cb_preview_style(guild_id, author_id):
-    check = _dev_guard(author_id)
+    check = _gold_guard(author_id)
 
     async def cb(interaction: Interaction):
         if not await check(interaction):
@@ -611,8 +773,8 @@ def _cb_preview_style(guild_id, author_id):
         try:
             cfg = await load_exp_config(guild_id)
             member = interaction.user
-            buffer = await ExpImageBuilder(member, await get_user_exp(guild_id, member.id),
-                                           style=cfg.get("card_style")).build()
+            style = resolve_style(cfg.get("card_style"), guild_id)
+            buffer = await ExpImageBuilder(member, await get_user_exp(guild_id, member.id), style=style.key).build()
             await interaction.followup.send(file=discord.File(buffer, filename="apercu.png"), ephemeral=True)
         except Exception:
             log.exception("[EXP] Aperçu du style échoué (guild=%s)", guild_id)

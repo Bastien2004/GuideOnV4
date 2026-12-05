@@ -125,11 +125,29 @@ CARD_STYLES: dict[str, CardStyle] = {
         bar_start=(88, 101, 242), bar_end=(130, 175, 255),
     ),
 }
-DEFAULT_STYLE = "classic"
+# Style de TOUS les serveurs qui n'en ont pas choisi (ou qui ne sont pas /
+# plus Gold+). Une seule ligne à changer pour revenir au Classique après
+# les fêtes : les serveurs n'ont rien d'enregistré (card_style = NULL).
+DEFAULT_STYLE = "christmas"
 
 
 def get_style(key: Optional[str]) -> CardStyle:
     return CARD_STYLES.get(key or DEFAULT_STYLE, CARD_STYLES[DEFAULT_STYLE])
+
+
+def _is_gold(guild_id: int) -> bool:
+    from utils.boutique.gold_manager import is_gold
+    try:
+        return bool(is_gold(guild_id))
+    except Exception:
+        return False
+
+
+def resolve_style(chosen: Optional[str], guild_id: int) -> CardStyle:
+    """Style réellement utilisé : le choix du serveur s'il est Gold+, sinon le style par défaut."""
+    if chosen and chosen in CARD_STYLES and _is_gold(guild_id):
+        return CARD_STYLES[chosen]
+    return CARD_STYLES[DEFAULT_STYLE]
 
 _FONT_CANDIDATES_BOLD = [
     "arialbd.ttf",

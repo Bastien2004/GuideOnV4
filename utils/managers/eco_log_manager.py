@@ -1,13 +1,15 @@
 """
 utils/managers/eco_log_manager.py — Logs du système d'économie + départs.
 
-Envoie un message (Components V2) dans le salon choisi dans /eco config
+Envoie un EMBED (cf. utils/log_embed.py : couleur selon l'évènement, date,
+pied de page = nom de la monnaie) dans le salon choisi dans /eco config
 (EcoConfig.log_channel_id). Aucun salon configuré = aucun log.
 
 Toujours envoyé avec AllowedMentions.none() : les mentions s'affichent
 mais ne notifient personne. Un échec d'envoi (salon supprimé, permission
 retirée) est seulement journalisé en console : il ne doit jamais faire
-échouer l'action économique qui a déjà été enregistrée.
+échouer l'action économique qui a déjà été enregistrée. Sans la permission
+« Intégrer des liens », le log part en texte simple.
 
 Prévu pour accueillir les futurs mouvements (dons /eco pay, achats
 boutique) : il suffit d'ajouter une fonction log_xxx() qui appelle
@@ -19,41 +21,26 @@ import logging
 from typing import Optional
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
 
+from utils.log_embed import COLOR_ADD, COLOR_CONFIG, COLOR_INFO, COLOR_REMOVE, COLOR_SHOP, COLOR_WARN, send_log_embed
 from utils.managers.eco_manager import EcoMutationResult, find_departed, load_eco_config, money, wipe_member
 
 log = logging.getLogger(__name__)
 
 
-async def send_eco_log(guild: discord.Guild, title: str, lines: list[str], *, cfg: Optional[dict] = None) -> bool:
-    """Envoie un log économie dans le salon configuré (ne lève jamais). True si envoyé."""
+async def send_eco_log(
+    guild: discord.Guild, title: str, lines: list[str], *,
+    cfg: Optional[dict] = None, color: discord.Colour = COLOR_INFO,
+) -> bool:
+    """Envoie un log économie (embed) dans le salon configuré (ne lève jamais). True si envoyé."""
     try:
         cfg = cfg or await load_eco_config(guild.id)
-        channel_id = cfg.get("log_channel_id")
-        if not channel_id:
-            return False
-        channel = guild.get_channel(channel_id)
-        if channel is None or not hasattr(channel, "send"):
-            log.warning("[ECO_LOG] Salon de logs %s introuvable (guild=%s)", channel_id, guild.id)
-            return False
-
-        view = LayoutView(timeout=None)
-        container = Container()
-        container.add_item(TextDisplay(f"### {title}"))
-        container.add_item(Separator())
-        container.add_item(TextDisplay("\n".join(lines)))
-        container.add_item(Separator())
-        container.add_item(TextDisplay(f"-# {cfg.get('currency_name', '')} · <t:{int(discord.utils.utcnow().timestamp())}:f>"))
-        view.add_item(container)
-
-        await channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
-        return True
-    except discord.HTTPException:
-        log.warning("[ECO_LOG] Envoi impossible (guild=%s)", guild.id)
     except Exception:
-        log.exception("[ECO_LOG] Erreur inattendue (guild=%s)", guild.id)
-    return False
+        log.exception("[ECO_LOG] Lecture de la config impossible (guild=%s)", guild.id)
+        return False
+    footer = f"Économie · {cfg.get('currency_name') or 'GuideOn'}"
+    return await send_log_embed(guild, cfg.get("log_channel_id"), title, lines,
+                                color=color, footer=footer, tag="ECO_LOG")
 
 
 async def log_admin_change(
@@ -75,7 +62,7 @@ async def log_admin_change(
     ]
     if reason:
         lines.append(f"**Raison** : {discord.utils.escape_markdown(reason)}")
-    await send_eco_log(guild, title, lines, cfg=cfg)
+    await send_eco_log(guild, title, lines, cfg=cfg, color=COLOR_ADD if added else COLOR_REMOVE)
 
 
 async def log_departure(guild: discord.Guild, user_id: int, lost: int, items_lost: int = 0) -> None:
@@ -87,7 +74,7 @@ async def log_departure(guild: discord.Guild, user_id: int, lost: int, items_los
     ]
     if items_lost:
         lines.append(f"**Inventaire perdu** : {items_lost} article(s)")
-    await send_eco_log(guild, "🚪 Départ du serveur", lines, cfg=cfg)
+    await send_eco_log(guild, "🚪 Départ du serveur", lines, cfg=cfg, color=COLOR_REMOVE)
 
 
 OFFLINE_LOG_MAX_LINES = 20
@@ -100,12 +87,12 @@ async def log_offline_departures(guild: discord.Guild, wiped: list[tuple[int, in
     if len(wiped) > OFFLINE_LOG_MAX_LINES:
         lines.append(f"-# … et {len(wiped) - OFFLINE_LOG_MAX_LINES} autre(s).")
     lines.append("-# Départs survenus pendant que le bot était hors ligne.")
-    await send_eco_log(guild, f"🚪 Départs du serveur ({len(wiped)})", lines, cfg=cfg)
+    await send_eco_log(guild, f"🚪 Départs du serveur ({len(wiped)})", lines, cfg=cfg, color=COLOR_REMOVE)
 
 
 async def log_config_change(guild: discord.Guild, actor_id: int, change: str) -> None:
     """Modification de la configuration (/eco config)."""
-    await send_eco_log(guild, "⚙️ Configuration modifiée", [f"**Par** : <@{actor_id}>", change])
+    await send_eco_log(guild, "⚙️ Configuration modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_CONFIG)
 
 
 # ============================================================
@@ -172,7 +159,7 @@ async def log_transfer(guild: discord.Guild, result, *, message: Optional[str] =
     ]
     if message:
         lines.append(f"**Message** : {discord.utils.escape_markdown(message)}")
-    await send_eco_log(guild, "💸 Don entre membres", lines, cfg=cfg)
+    await send_eco_log(guild, "💸 Don entre membres", lines, cfg=cfg, color=COLOR_INFO)
 
 
 # ============================================================
@@ -198,7 +185,7 @@ async def log_purchase(guild: discord.Guild, user_id: int, result) -> None:
         lines.append(f"**Rôle** : <@&{p['role_id']}>")
     if p.get("expires_at"):
         lines.append(f"**Fin** : <t:{int(p['expires_at'].timestamp())}:f>")
-    await send_eco_log(guild, "🛒 Achat en boutique", lines, cfg=cfg)
+    await send_eco_log(guild, "🛒 Achat en boutique", lines, cfg=cfg, color=COLOR_SHOP)
 
 
 async def log_refund(guild: discord.Guild, user_id: int, purchase: dict, reason: str) -> None:
@@ -209,7 +196,7 @@ async def log_refund(guild: discord.Guild, user_id: int, purchase: dict, reason:
         f"**Remboursé** : {money(purchase['price'], cfg)}",
         f"**Raison** : {reason}",
     ]
-    await send_eco_log(guild, "↩️ Achat remboursé", lines, cfg=cfg)
+    await send_eco_log(guild, "↩️ Achat remboursé", lines, cfg=cfg, color=COLOR_INFO)
 
 
 async def log_item_use(guild: discord.Guild, user_id: int, purchase: dict) -> bool:
@@ -219,7 +206,7 @@ async def log_item_use(guild: discord.Guild, user_id: int, purchase: dict) -> bo
         f"**Objet utilisé** : {_item_title(purchase['item_name'], purchase['item_emoji'])}",
         f"-# Achat n°{purchase['id']} · à traiter par le staff.",
     ]
-    return await send_eco_log(guild, "📦 Utilisation d'un objet", lines)
+    return await send_eco_log(guild, "📦 Utilisation d'un objet", lines, color=COLOR_WARN)
 
 
 async def log_role_expired(guild: discord.Guild, purchase: dict, *, removed: bool) -> None:
@@ -230,9 +217,10 @@ async def log_role_expired(guild: discord.Guild, purchase: dict, *, removed: boo
     ]
     if not removed:
         lines.append("⚠️ Je n'ai pas pu retirer le rôle : à retirer à la main.")
-    await send_eco_log(guild, "⏳ Rôle temporaire terminé", lines)
+    await send_eco_log(guild, "⏳ Rôle temporaire terminé", lines,
+                       color=COLOR_INFO if removed else COLOR_WARN)
 
 
 async def log_shop_change(guild: discord.Guild, actor_id: int, change: str) -> None:
     """Création / modification / suppression d'un article (/eco articles)."""
-    await send_eco_log(guild, "🛒 Boutique modifiée", [f"**Par** : <@{actor_id}>", change])
+    await send_eco_log(guild, "🛒 Boutique modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_SHOP)

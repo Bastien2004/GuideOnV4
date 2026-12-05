@@ -22,7 +22,6 @@ from typing import Optional
 from sqlalchemy import delete, func, select
 
 from utils.db.models.exp import (
-    DEFAULT_CARD_STYLE,
     DEFAULT_EXP_PER_MESSAGE,
     DEFAULT_EXP_PER_VOICE_MINUTE,
     ExpConfig,
@@ -193,7 +192,8 @@ DEFAULT_CONFIG: dict = {
     "levelup_channel_id": None,
     "excluded_channel_ids": [],
     "excluded_role_ids": [],
-    "card_style": DEFAULT_CARD_STYLE,
+    "card_style": None,       # None = style par défaut (cf. utils/exp_image.py)
+    "log_channel_id": None,   # salon des logs EXP
 }
 
 MAX_EXCLUDED_CHANNELS = 25
