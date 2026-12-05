@@ -1,5 +1,15 @@
 """
 views/eco/articles_view.py — Gestion des articles de la boutique (admin).
+
+Accueil (2026-12-05) :
+    Titre / ─ / « Liste des articles » + bouton / « Ajouter un article » +
+    bouton / ─ / Documentation / ─ / GuideOn Studio.
+
+  - Liste : page paginée (ARTICLES_PER_PAGE par page), un article par ligne
+    avec un bouton « détail » (emoji lister) qui ouvre son éditeur.
+  - Ajouter : page de choix du type, puis la fenêtre de création habituelle.
+  - Depuis l'éditeur, « Retour » revient à la page de la liste où se trouve
+    l'article.
 """
 
 from __future__ import annotations
@@ -14,6 +24,7 @@ from discord.ui import ActionRow, Button, Container, Section, Select, Separator,
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
+from utils.settings import settings
 from utils.managers.eco_log_manager import log_shop_change
 from utils.managers.eco_manager import EcoError, load_eco_config, money
 from utils.managers.eco_shop_manager import (
@@ -35,7 +46,6 @@ from utils.managers.eco_shop_manager import (
     normalize_name,
     parse_int,
     parse_item_duration,
-    select_emoji,
     shop_role_problem,
     update_item,
 )
@@ -56,6 +66,10 @@ EMOJI_BACK = "<:retour:1515658955190308995>"
 EMOJI_VALIDER = "<:valider:1495444292867723284>"
 EMOJI_ANNULER = "<:annuler:1495444256754761979>"
 EMOJI_SHOP = "<:magasin:1558435175862509681>"
+EMOJI_LISTER = "<:lister:1495445288364675192>"
+EMOJI_PREV = "<:precedent:1515658763913138236>"
+EMOJI_NEXT = "<:suivant:1515658825913339904>"
+EMOJI_AJOUTER = "<:plus:1495444111505752154>"
 
 
 # ============================================================
@@ -70,6 +84,7 @@ TYPE_DESCRIPTIONS = {
 }
 
 NO_PING = discord.AllowedMentions.none()
+ARTICLES_PER_PAGE = 8
 
 
 # ============================================================
@@ -178,34 +193,32 @@ def _duration_default(item: dict) -> Optional[str]:
 
 
 def _info_fields(item_type: str, item: Optional[dict] = None, *, creating: bool = False) -> list[tuple[str, discord.ui.Label]]:
-    """Champs de la fenêtre « infos » (5 maximum par fenêtre Discord).
+    """Champs de la fenêtre « infos »."""
 
-    À la création, le réglage indispensable du type est dans la fenêtre :
-    rôle donné (rôle / rôle temporaire) ou cible (boost). L'emoji passe
-    alors dans « Modifier » quand il n'y a plus de place.
-    """
     item = item or {}
     fields: list[tuple[str, discord.ui.Label]] = [
-        ("name", _text("Nom", default=item.get("name"), placeholder="Ex : Rôle Rouge, Pub dans #annonces", max_length=50)),
+        ("name", _text("Nom", default=item.get("name"), placeholder="Ex : Rôle spécial, Pub dans #annonces", max_length=50)),
         ("price", _text("Prix", default=str(item["price"]) if item.get("price") else None, placeholder="Ex : 1 500", max_length=16)),
     ]
     if creating and item_type in ("role", "temp_role"):
-        fields.append(("role", _role_field("Rôle donné à l'achat", required=True, current=None,
-                                           description="Pas de rôle de modération/admin, ni au-dessus du bot.")))
+        fields.append(("role", _role_field("Rôle donné à l'achat", required=True, current=None, description="Pas de rôle avec permissions sensible.")))
+
     if creating and item_type == "boost":
         fields.append(("target", _target_field(None)))
+
     if item_type in ("temp_role", "boost"):
         fields.append(("duration", _text("Durée", default=_duration_default(item), placeholder="Ex : 7d, 12h, 1d12h", max_length=20)))
+
     if len(fields) < 4 or not creating:
-        fields.append(("emoji", _text("Emoji (optionnel)", default=item.get("emoji"), required=False, max_length=64,
-                                      placeholder="Ex : 🎨 ou le nom d'un emoji du serveur")))
-    fields.append(("description", _text("Description (optionnelle)", default=item.get("description"), required=False,
-                                        max_length=200, paragraph=True)))
+        fields.append(("emoji", _text("Emoji (optionnel)", default=item.get("emoji"), required=False, max_length=64, placeholder="Ex : 🎨 ou emoji custom")))
+
+    fields.append(("description", _text("Description (optionnelle)", default=item.get("description"), required=False, max_length=200, paragraph=True)))
     return fields[:5]
 
 
 def _parse_info(values: dict, guild: discord.Guild, bot) -> dict:
-    """Valide la saisie des infos. Lève ShopError/EcoError."""
+    """Valide la saisie des infos."""
+
     data = {
         "name": normalize_name(values["name"]),
         "price": parse_int(values["price"], label="Prix", minimum=1, maximum=MAX_PRICE),
@@ -238,53 +251,156 @@ def _type_text(item: dict) -> str:
 
 
 async def create_articles_view(guild: discord.Guild, author_id: Optional[int], bot=None) -> BaseLayoutView:
+    """Accueil de /eco articles."""
     items = await list_items(guild.id)
-    cfg = await load_eco_config(guild.id)
     limit = max_items(guild.id)
+    full = len(items) >= limit
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     container = Container()
-    container.add_item(TextDisplay(
-        f"# {EMOJI_SHOP} Gestion de la boutique\n-# {len(items)} / {limit} articles · 🟢 visible · ⚫ masqué · ⚠️ incomplet"
+    container.add_item(TextDisplay(f"# {EMOJI_SHOP} Gestion de la boutique"))
+    container.add_item(Separator())
+
+    visible = sum(1 for i in items if i["enabled"] and not item_problem(i))
+    btn_list = Button(label="Voir", style=ButtonStyle.secondary, emoji=EMOJI_LISTER, disabled=not items)
+    btn_list.callback = _cb_open_list(guild, author_id, bot, page=0)
+    container.add_item(Section(
+        TextDisplay(
+            "**📋 Liste des articles**\n"
+            + (f"-# ➥ {len(items)} article{'s' if len(items) > 1 else ''} · {visible} visible{'s' if visible > 1 else ''} en boutique."
+               if items else "-# ➥ Aucun article pour l'instant.")
+        ),
+        accessory=btn_list,
+    ))
+
+    btn_add = Button(label="Boutique pleine" if full else "Ajouter", style=ButtonStyle.success,
+                     emoji="<:plus:1495444111505752154>", disabled=full)
+    btn_add.callback = _cb_open_new_item(guild, author_id, bot)
+    container.add_item(Section(
+        TextDisplay(
+            "**➕ Ajouter un article**\n"
+            + (f"-# ➥ {items_full_hint(guild.id)}" if full else "-# ➥ Rôle, rôle temporaire, objet ou boost.")
+        ),
+        accessory=btn_add,
     ))
     container.add_item(Separator())
 
-    if items:
-        container.add_item(TextDisplay("\n".join(
-            f"{_status(i)} {item_title(i)} — {money(i['price'], cfg)} · {_type_text(i)}"
-            for i in items
-        )))
-        edit = Select(placeholder="✏️ Modifier un article", options=[
-            SelectOption(label=i["name"][:100], value=str(i["id"]), emoji=select_emoji(i.get("emoji")),
-                         description=f"{_type_text(i)} · {'visible' if i['enabled'] else 'masqué'}")
-            for i in items[:25]
-        ])
-        edit.callback = _cb_open_item(guild, author_id, bot)
-        container.add_item(ActionRow(edit))
-    else:
-        container.add_item(TextDisplay("-# 🐦 Aucun article pour l'instant. Ajoute le premier ci-dessous !"))
-
+    container.add_item(ActionRow(Button(label="Documentation", style=ButtonStyle.link, url=settings.doc_url, emoji="📚")))
     container.add_item(Separator())
-    add = Select(
-        placeholder="➕ Ajouter un article" if len(items) < limit else "Boutique pleine",
-        disabled=len(items) >= limit,
-        options=[SelectOption(label=label, value=key, emoji=emoji, description=TYPE_DESCRIPTIONS[key])
-                 for key, (label, emoji) in TYPE_LABELS.items()],
-    )
-    add.callback = _cb_add_item(guild, author_id, bot)
-    container.add_item(ActionRow(add))
-    container.add_item(TextDisplay("-# Les membres achètent avec /eco shop · GuideOn Studio"))
+    container.add_item(TextDisplay("-# GuideOn Studio"))
     view.add_item(container)
     return view
 
 
-def _cb_open_item(guild, author_id, bot):
+def items_full_hint(guild_id: int) -> str:
+    from utils.managers.eco_shop_manager import MAX_ITEMS_GOLD
+    limit = max_items(guild_id)
+    if limit >= MAX_ITEMS_GOLD:
+        return f"La boutique est pleine ({limit} articles maximum)."
+    return f"La boutique est pleine ({limit} articles). Passe en **Gold+** pour aller jusqu'à {MAX_ITEMS_GOLD}."
+
+
+async def create_list_view(guild: discord.Guild, author_id: Optional[int], bot=None, *, page: int = 0) -> BaseLayoutView:
+    """Liste paginée des articles, un bouton « détail » par article."""
+    items = await list_items(guild.id)
+    cfg = await load_eco_config(guild.id)
+    pages = max(1, -(-len(items) // ARTICLES_PER_PAGE))
+    page = max(0, min(page, pages - 1))
+
+    view = BaseLayoutView(owner_id=author_id, timeout=600)
+    c = Container()
+    c.add_item(TextDisplay(
+        f"# 📋 Liste des articles\n-# {len(items)} article{'s' if len(items) > 1 else ''} · "
+        "🟢 visible · ⚫ masqué · ⚠️ incomplet"
+    ))
+    c.add_item(Separator())
+
+    chunk = items[page * ARTICLES_PER_PAGE:(page + 1) * ARTICLES_PER_PAGE]
+    if chunk:
+        for item in chunk:
+            btn = Button(style=ButtonStyle.secondary, emoji=EMOJI_LISTER)
+            btn.callback = _cb_open_item_id(guild, item["id"], author_id, bot)
+            c.add_item(Section(
+                TextDisplay(f"{_status(item)} {item_title(item)}\n-# {money(item['price'], cfg)} · {_type_text(item)}"),
+                accessory=btn,
+            ))
+    else:
+        c.add_item(TextDisplay("-# 🐦 Aucun article pour l'instant."))
+    c.add_item(Separator())
+
+    prev = Button(style=ButtonStyle.secondary, emoji=EMOJI_PREV, disabled=page <= 0)
+    prev.callback = _cb_open_list(guild, author_id, bot, page=page - 1)
+    nxt = Button(style=ButtonStyle.secondary, emoji=EMOJI_NEXT, disabled=page >= pages - 1)
+    nxt.callback = _cb_open_list(guild, author_id, bot, page=page + 1)
+    back = Button(label="Retour", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
+    back.callback = _cb_back(guild, author_id, bot)
+    c.add_item(ActionRow(prev, nxt, back))
+    c.add_item(TextDisplay(f"-# Page {page + 1}/{pages} · GuideOn Studio"))
+    view.add_item(c)
+    return view
+
+
+async def create_new_item_view(guild: discord.Guild, author_id: Optional[int], bot=None) -> BaseLayoutView:
+    """Création : choix du type, puis la fenêtre de création."""
+    view = BaseLayoutView(owner_id=author_id, timeout=600)
+    c = Container()
+    c.add_item(TextDisplay("# ➕ Ajouter un article\n-# Choisis le type, puis remplis la fenêtre."))
+    c.add_item(Separator())
+    c.add_item(TextDisplay("\n".join(
+        f"{emoji} **{label}**\n-# ➥ {TYPE_DESCRIPTIONS[key]}." for key, (label, emoji) in TYPE_LABELS.items()
+    )))
+    c.add_item(Separator())
+    add = Select(
+        placeholder="➕ Choisir le type d'article",
+        options=[SelectOption(label=label, value=key, emoji=emoji, description=TYPE_DESCRIPTIONS[key])
+                 for key, (label, emoji) in TYPE_LABELS.items()],
+    )
+    add.callback = _cb_add_item(guild, author_id, bot)
+    c.add_item(ActionRow(add))
+    back = Button(label="Retour", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
+    back.callback = _cb_back(guild, author_id, bot)
+    c.add_item(ActionRow(back))
+    c.add_item(Separator())
+    c.add_item(TextDisplay("-# L'article est créé masqué : publie-le une fois complet · GuideOn Studio"))
+    view.add_item(c)
+    return view
+
+
+async def _page_of(guild_id: int, item_id: int) -> int:
+    ids = [i["id"] for i in await list_items(guild_id)]
+    return ids.index(item_id) // ARTICLES_PER_PAGE if item_id in ids else 0
+
+
+def _cb_open_list(guild, author_id, bot, *, page: int):
     check = _guard(author_id)
 
     async def cb(interaction: Interaction):
         if not await check(interaction):
             return
-        await _show(interaction, await create_item_editor(guild, int(interaction.data["values"][0]), author_id, bot))
+        await _show(interaction, await create_list_view(guild, author_id, bot, page=page))
+    return cb
+
+
+def _cb_open_item_id(guild, item_id: int, author_id, bot):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await _show(interaction, await create_item_editor(guild, item_id, author_id, bot))
+    return cb
+
+
+def _cb_open_new_item(guild, author_id, bot):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        if len(await list_items(guild.id)) >= max_items(guild.id):
+            await _error(interaction, items_full_hint(guild.id))
+            return
+        await _show(interaction, await create_new_item_view(guild, author_id, bot))
     return cb
 
 
@@ -413,7 +529,7 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
     b_del = Button(label="Supprimer", style=ButtonStyle.danger, emoji=EMOJI_SUPP)
     b_del.callback = _cb_delete(guild, item_id, author_id, bot)
     b_back = Button(label="Retour", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
-    b_back.callback = _cb_back(guild, author_id, bot)
+    b_back.callback = _cb_open_list(guild, author_id, bot, page=await _page_of(guild.id, item_id))
     c.add_item(ActionRow(b_pub, b_del, b_back))
     view.add_item(c)
     return view
@@ -622,8 +738,11 @@ def _cb_delete(guild, item_id, author_id, bot):
         async def on_ok(inter: Interaction):
             if not await check(inter):
                 return
+            page = await _page_of(guild.id, item_id)
             deleted = await delete_item(guild.id, item_id)
-            await _show(inter, await create_articles_view(guild, author_id, bot))
+            remaining = await list_items(guild.id)
+            await _show(inter, await create_list_view(guild, author_id, bot, page=page) if remaining
+                        else await create_articles_view(guild, author_id, bot))
             if deleted:
                 await log_shop_change(guild, inter.user.id, f"**Article supprimé** : {item_title(deleted)}")
 
