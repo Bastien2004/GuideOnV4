@@ -16,6 +16,7 @@ from discord.ui import Container, Separator, TextDisplay
 
 from utils.managers.eco_manager import DEFAULT_CONFIG, money
 from views._components.paginated_view import PaginatedView
+from views.eco.eco_style import eco_container
 
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
@@ -44,7 +45,7 @@ class EcoLeaderboardView(PaginatedView):
         super().__init__(items_with_rank, per_page=per_page, owner_id=owner_id)
 
     def build_page_container(self, page_items: list) -> Container:
-        container = Container()
+        container = eco_container()
 
         container.add_item(TextDisplay(f"# 🏆 Classement · {self.cfg['currency_name']}"))
         container.add_item(Separator())

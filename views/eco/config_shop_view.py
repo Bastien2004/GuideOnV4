@@ -21,7 +21,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.bienvenue_render import is_valid_image_url
@@ -33,6 +33,7 @@ from utils.perm_admin import is_admin
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import safe_text
 from views.eco.shop_view import DEFAULT_SHOP_TITLE, build_shop_view
+from views.eco.eco_style import ECO_COLOR, eco_container
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ def parse_color(raw: str) -> Optional[int]:
 
 
 def color_label(value: Optional[int]) -> str:
-    return f"`#{value:06X}`" if value is not None else "`Par défaut`"
+    return f"`#{value:06X}`" if value is not None else "`Par défaut (#57F287)`"
 
 
 # ============================================================
@@ -72,7 +73,7 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     color = cfg.get("shop_color")
-    c = Container(accent_colour=discord.Colour(color) if color is not None else None)
+    c = eco_container(accent_colour=discord.Colour(color) if color is not None else ECO_COLOR)
     c.add_item(TextDisplay("# 🎨 Personnalisation de la boutique"))
     c.add_item(TextDisplay("-# Habillage du /eco shop. Les articles se gèrent avec /eco articles."))
     c.add_item(Separator())
@@ -131,7 +132,7 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
 
 def create_reset_confirm_view(guild_id: int, author_id: Optional[int]) -> BaseLayoutView:
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     c.add_item(TextDisplay("# ⚠️ Réinitialiser la personnalisation"))
     c.add_item(Separator())
     c.add_item(TextDisplay("Titre, description, couleur et image reviennent à l'affichage **GuideOn**.\n-# Les articles ne sont pas touchés."))

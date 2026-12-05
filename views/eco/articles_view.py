@@ -20,7 +20,7 @@ from typing import Awaitable, Callable, Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -52,6 +52,7 @@ from utils.managers.eco_shop_manager import (
 
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import boost_label, item_effect, item_title, role_text, safe_text
+from views.eco.eco_style import eco_container
 
 log = logging.getLogger(__name__)
 
@@ -257,7 +258,7 @@ async def create_articles_view(guild: discord.Guild, author_id: Optional[int], b
     full = len(items) >= limit
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = eco_container()
     container.add_item(TextDisplay(f"# {EMOJI_SHOP} Gestion de la boutique"))
     container.add_item(Separator())
 
@@ -308,7 +309,7 @@ async def create_list_view(guild: discord.Guild, author_id: Optional[int], bot=N
     page = max(0, min(page, pages - 1))
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     c.add_item(TextDisplay(
         f"# 📋 Liste des articles\n-# {len(items)} article{'s' if len(items) > 1 else ''} · "
         "🟢 visible · ⚫ masqué · ⚠️ incomplet"
@@ -343,8 +344,8 @@ async def create_list_view(guild: discord.Guild, author_id: Optional[int], bot=N
 async def create_new_item_view(guild: discord.Guild, author_id: Optional[int], bot=None) -> BaseLayoutView:
     """Création : choix du type, puis la fenêtre de création."""
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
-    c.add_item(TextDisplay("# ➕ Ajouter un article\n-# Choisis le type, puis remplis la fenêtre."))
+    c = eco_container()
+    c.add_item(TextDisplay(f"# {EMOJI_AJOUTER} Ajouter un article\n-# Choisis le type, puis remplis la fenêtre."))
     c.add_item(Separator())
     c.add_item(TextDisplay("\n".join(
         f"{emoji} **{label}**\n-# ➥ {TYPE_DESCRIPTIONS[key]}." for key, (label, emoji) in TYPE_LABELS.items()
@@ -454,7 +455,7 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
     cfg = await load_eco_config(guild.id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     problem = item_problem(item)
     status = "🟢 **Visible** dans la boutique" if item["enabled"] else "⚫ **Masqué**"
     if problem:
@@ -726,7 +727,7 @@ def _cb_delete(guild, item_id, author_id, bot):
             await _show(interaction, await create_articles_view(guild, author_id, bot))
             return
         view = BaseLayoutView(owner_id=author_id, timeout=120)
-        c = Container()
+        c = eco_container()
         c.add_item(TextDisplay(
             f"### {EMOJI_SUPP} Supprimer {item_title(item)} ?\n"
             "-# Les exemplaires déjà achetés restent dans les inventaires, "

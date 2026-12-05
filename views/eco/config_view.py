@@ -14,7 +14,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -35,6 +35,7 @@ from utils.managers.eco_manager import (
 from views._components.base_view import BaseLayoutView
 from views._components.channel_select import ChannelSelect
 from views._components.text_modal import TextModal
+from views.eco.eco_style import eco_container
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     cfg = await load_eco_config(guild_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = eco_container()
 
     container.add_item(TextDisplay("# <:param:1552374201489297479> Configuration Économie"))
     container.add_item(Separator())
@@ -274,7 +275,7 @@ async def create_gains_view(guild_id: int, bot, author_id: Optional[int]) -> Bas
     per_msg, per_voice = cfg.get("money_per_message", 0), cfg.get("money_per_voice_minute", 0)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     c.add_item(TextDisplay("# 💬 Gains par activité"))
     c.add_item(Separator())
     c.add_item(TextDisplay(

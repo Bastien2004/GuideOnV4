@@ -17,7 +17,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.eco_inventory import give_granted_role, remove_items_roles
@@ -30,6 +30,7 @@ from utils.perm_admin import is_admin
 
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import boost_label, item_title, safe_text
+from views.eco.eco_style import eco_container
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, au
     items = await list_items(guild.id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     c.add_item(TextDisplay(f"# 🎒 Inventaire de {safe_text(target.display_name)}\n-# {target.mention} · gestion admin"))
     c.add_item(Separator())
     if notice:
@@ -101,7 +102,7 @@ async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, au
 
 def create_reset_confirm_view(guild: discord.Guild, target_id: int, author_id: Optional[int], count: int) -> BaseLayoutView:
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     c.add_item(TextDisplay("# ⚠️ Réinitialiser l'inventaire"))
     c.add_item(Separator())
     c.add_item(TextDisplay(

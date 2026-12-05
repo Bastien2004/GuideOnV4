@@ -15,9 +15,10 @@ from collections import OrderedDict
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Select, Separator, TextDisplay
 
-from utils.container_universel import error_container, info_container, success_container
+from utils.container_universel import error_container
+from views.eco.eco_style import eco_container, info_container, success_container
 from utils.managers.eco_log_manager import log_item_use
 from utils.managers.eco_manager import EcoError, load_eco_config
 from utils.managers.eco_shop_manager import get_inventory, select_emoji, use_item
@@ -46,7 +47,7 @@ def _group_items(purchases: list[dict]) -> "OrderedDict[tuple, list[dict]]":
 async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, viewer_id: int) -> LayoutView:
     purchases = await get_inventory(guild.id, target.id)
     view = BaseLayoutView(owner_id=viewer_id, timeout=300)
-    container = Container()
+    container = eco_container()
     container.add_item(TextDisplay(f"# 🎒 Inventaire de {target.mention}"))
     container.add_item(Separator())
 
@@ -126,7 +127,7 @@ class EcoUseConfirmView(BaseLayoutView):
         super().__init__(owner_id=user_id, timeout=60)
         self.guild, self.user_id, self.purchase = guild, user_id, purchase
         self._handled = False
-        container = Container()
+        container = eco_container()
         container.add_item(TextDisplay(
             f"### ✨ Utiliser {item_title(purchase, name_key='item_name', emoji_key='item_emoji')} ?\n"
             "-# L'objet quittera ton inventaire et le staff sera prévenu."

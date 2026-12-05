@@ -7,9 +7,10 @@ from __future__ import annotations
 from typing import Optional
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.managers.eco_manager import DEFAULT_CONFIG, money
+from views.eco.eco_style import eco_container
 
 
 def build_balance_view(target: discord.abc.User, balance: dict, cfg: Optional[dict] = None, rank: Optional[int] = None) -> LayoutView:
@@ -18,7 +19,7 @@ def build_balance_view(target: discord.abc.User, balance: dict, cfg: Optional[di
     cfg = cfg or DEFAULT_CONFIG
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = eco_container()
 
     container.add_item(TextDisplay(f"# <:money:1558435137534959636> Solde de {target.mention}"))
     container.add_item(Separator())

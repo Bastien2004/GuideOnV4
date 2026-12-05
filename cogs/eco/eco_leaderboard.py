@@ -13,7 +13,8 @@ from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 from utils.track_commande import tracker_commande
 
-from utils.container_universel import error_container, info_container
+from utils.container_universel import error_container
+from views.eco.eco_style import info_container
 from utils.error_handler import handle_app_command_error
 from utils.managers.eco_log_manager import reconcile_departures
 from utils.managers.eco_manager import get_leaderboard, load_eco_config

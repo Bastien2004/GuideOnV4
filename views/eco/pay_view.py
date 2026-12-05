@@ -15,9 +15,10 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
-from utils.container_universel import error_container, info_container
+from utils.container_universel import error_container
+from views.eco.eco_style import eco_container, info_container
 from utils.managers.eco_log_manager import log_transfer
 from utils.managers.eco_manager import EcoError, EcoTransferResult, load_eco_config, money, transfer
 
@@ -43,7 +44,7 @@ def _quote(message: str) -> str:
 def build_receiver_dm(guild: discord.Guild, sender: discord.abc.User, result: EcoTransferResult,
                       cfg: dict, message: Optional[str]) -> LayoutView:
     view = LayoutView(timeout=None)
-    container = Container()
+    container = eco_container()
     container.add_item(TextDisplay("# 💸 Tu as reçu un don !"))
     container.add_item(Separator())
     body = (
@@ -74,7 +75,7 @@ class EcoPayConfirmView(BaseLayoutView):
         self.amount, self.balance, self.cfg, self.message_text = amount, balance, cfg, message
         self._handled = False  # anti double clic
 
-        container = Container()
+        container = eco_container()
         container.add_item(TextDisplay("# 💸 Confirmer le don"))
         container.add_item(Separator())
         lines = [
@@ -155,7 +156,7 @@ class EcoPayConfirmView(BaseLayoutView):
 
     def _success_view(self, result: EcoTransferResult, cfg: dict, *, dm_failed: bool) -> LayoutView:
         view = LayoutView(timeout=None)
-        container = Container()
+        container = eco_container()
         container.add_item(TextDisplay("# <:valider:1495444292867723284> Don envoyé"))
         container.add_item(Separator())
         text = (

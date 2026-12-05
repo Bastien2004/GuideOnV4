@@ -49,6 +49,7 @@ from utils.managers.eco_shop_manager import (
 
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import boost_label, item_conditions, item_effect, item_title, safe_text
+from views.eco.eco_style import ECO_COLOR, eco_container
 
 log = logging.getLogger(__name__)
 
@@ -217,7 +218,7 @@ class EcoShopView(BaseLayoutView):
 
     def _frame(self, title: str) -> Container:
         color = self.cfg.get("shop_color") if self.cfg else None
-        container = Container(accent_colour=discord.Colour(color) if color is not None else None)
+        container = eco_container(accent_colour=discord.Colour(color) if color is not None else ECO_COLOR)
         container.add_item(TextDisplay(title))
         container.add_item(Separator())
         return container

@@ -10,9 +10,10 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Separator, TextDisplay
 
-from utils.container_universel import error_container, success_container
+from utils.container_universel import error_container
+from views.eco.eco_style import eco_container, success_container
 from utils.perm_admin import is_admin
 from utils.managers.eco_log_manager import log_admin_change
 from utils.managers.eco_manager import (
@@ -100,7 +101,7 @@ async def create_gestion_view(
     history = await get_transaction_history(guild_id, target_id, limit=HISTORY_PREVIEW_LIMIT)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = eco_container()
 
     container.add_item(TextDisplay("# <:investment:1558435075698327562> Gestion Économie"))
     container.add_item(Separator())

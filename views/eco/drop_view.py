@@ -21,9 +21,10 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, DynamicItem, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, DynamicItem, LayoutView, Separator, TextDisplay
 
-from utils.container_universel import error_container, success_container
+from utils.container_universel import error_container
+from views.eco.eco_style import eco_container, success_container
 from utils.managers import eco_drop_manager as drops
 from utils.managers.eco_log_manager import log_drop_claim
 from utils.managers.eco_manager import EcoError, credit_drop, load_eco_config, money
@@ -31,7 +32,6 @@ from views.eco.shop_common import safe_text
 
 log = logging.getLogger(__name__)
 
-DROP_COLOR = discord.Colour(0xF1C40F)
 EMOJI_DROP = "🎉"
 
 
@@ -57,7 +57,7 @@ def build_drop_view(drop: dict, cfg: dict, winners: list[int]) -> LayoutView:
     """Message public du drop (ouvert ou terminé)."""
     ended = drop.get("ended_at") is not None
     view = LayoutView(timeout=None)
-    c = Container(accent_colour=DROP_COLOR)
+    c = eco_container()
     n = drop["winners_max"]
     if not ended:
         c.add_item(TextDisplay(f"# {EMOJI_DROP} Drop !"))

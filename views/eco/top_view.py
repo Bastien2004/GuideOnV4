@@ -13,7 +13,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.managers.eco_manager import economy_stats, load_eco_config, money
@@ -22,6 +22,7 @@ from utils.perm_admin import is_admin
 
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import safe_text
+from views.eco.eco_style import eco_container
 
 INVENTORY_LINES = 15
 
@@ -40,7 +41,7 @@ async def create_top_view(guild: discord.Guild, author_id: Optional[int]) -> Bas
     inv = await inventory_summary(guild.id, present_ids=present)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    c = Container()
+    c = eco_container()
     c.add_item(TextDisplay(f"# 📊 Statistiques de l'économie\n-# {safe_text(guild.name)}"))
     c.add_item(Separator())
 
