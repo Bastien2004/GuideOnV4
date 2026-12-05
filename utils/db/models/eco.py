@@ -36,9 +36,9 @@ utilisé par boutique.py/permission.py (code V3 compat, pas pertinent ici).
 from __future__ import annotations
 
 import enum
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, Index, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Enum, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from utils.db.base import Base, TimestampMixin
@@ -68,6 +68,9 @@ class EcoTransactionType(str, enum.Enum):
     TRANSFER_IN = "transfer_in"    # /eco pay : don reçu (amount > 0)
     SHOP_PURCHASE = "shop_purchase"  # /eco shop : achat (amount < 0)
     SHOP_REFUND = "shop_refund"      # /eco shop : remboursement (rôle impossible à donner)
+    DROP = "drop"                    # /eco drop : argent récupéré dans un drop (2026-12)
+    # Gains par message / minute en vocal : PAS une ligne par message (la
+    # table grossirait trop) ; totaux par jour dans EcoActivityTotal.
 
 
 class EcoConfig(Base, TimestampMixin):
@@ -117,6 +120,20 @@ class EcoConfig(Base, TimestampMixin):
         Boolean, default=DEFAULT_PAY_ENABLED, nullable=False, server_default="true",
     )
 
+    # Gains par activité (2026-12) : montant par message (même délai
+    # anti-spam de 60 s que l'EXP) et par minute en vocal, mêmes salons /
+    # rôles exclus que l'EXP (cf. cogs/events/exp_listener.py). 0 = désactivé.
+    money_per_message: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
+    money_per_voice_minute: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
+
+    # Personnalisation du catalogue /eco shop (/eco config_shop). None =
+    # texte / couleur GuideOn. L'image n'est affichée que si le serveur est
+    # Gold+ (gardée en base si l'abonnement s'arrête, comme la bienvenue).
+    shop_title: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    shop_description: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    shop_color: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shop_image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+
     def to_dict(self) -> dict:
         """Représentation dict de la config (clés stables pour la view/manager)."""
         return {
@@ -126,6 +143,12 @@ class EcoConfig(Base, TimestampMixin):
             "currency_symbol": self.currency_symbol,
             "log_channel_id": self.log_channel_id,
             "pay_enabled": self.pay_enabled,
+            "money_per_message": self.money_per_message or 0,
+            "money_per_voice_minute": self.money_per_voice_minute or 0,
+            "shop_title": self.shop_title,
+            "shop_description": self.shop_description,
+            "shop_color": self.shop_color,
+            "shop_image_url": self.shop_image_url,
         }
 
     def __repr__(self) -> str:  # pragma: no cover - debug only
@@ -251,3 +274,73 @@ class EcoTransactionLog(Base, TimestampMixin):
             f"user_id={self.user_id} type={self.type.value} amount={self.amount} "
             f"balance_after={self.balance_after}>"
         )
+
+
+class EcoActivityTotal(Base, TimestampMixin):
+    """Argent gagné par activité (messages / vocal), total par serveur et par jour (UTC).
+
+    Une ligne par (serveur, jour) mise à jour à chaque gain : sert au
+    « distribué aujourd'hui » de /eco top sans écrire une ligne
+    d'historique par message.
+    """
+
+    __tablename__ = "eco_activity_totals"
+
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    message_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False, server_default="0")
+    voice_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False, server_default="0")
+
+
+class EcoDrop(Base, TimestampMixin):
+    """Drop lancé par /eco drop : un message avec un bouton « Récupérer »."""
+
+    __tablename__ = "eco_drops"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    guild_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    channel_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_by: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    # "money" / "item" / "invites" / "exp"
+    reward_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # argent, invitations, EXP
+    item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    item_name: Mapped[str | None] = mapped_column(String(50), nullable=True)   # copie à la création
+    item_emoji: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    winners_max: Mapped[int] = mapped_column(Integer, default=1, nullable=False, server_default="1")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Fin : tous les gains récupérés ("claimed"), délai dépassé ("expired"), article supprimé…
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
+    __table_args__ = (
+        Index("ix_eco_drops_open", "ended_at", "expires_at"),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id, "guild_id": self.guild_id, "channel_id": self.channel_id,
+            "message_id": self.message_id, "created_by": self.created_by,
+            "reward_type": self.reward_type, "amount": self.amount, "item_id": self.item_id,
+            "item_name": self.item_name, "item_emoji": self.item_emoji,
+            "winners_max": self.winners_max, "expires_at": self.expires_at,
+            "ended_at": self.ended_at, "end_reason": self.end_reason, "created_at": self.created_at,
+        }
+
+
+class EcoDropClaim(Base, TimestampMixin):
+    """Un membre qui a récupéré un drop (unique par drop et par membre)."""
+
+    __tablename__ = "eco_drop_claims"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    drop_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("drop_id", "user_id", name="uq_eco_drop_claim"),
+        Index("ix_eco_drop_claims_drop", "drop_id"),
+    )

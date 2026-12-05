@@ -673,3 +673,139 @@ async def users_with_active_purchases(guild_id: int) -> list[int]:
                 )
             ).scalars().all()
         )
+
+
+# ============================================================
+# 🎁 Articles offerts (/eco inv_admin, /eco drop) et gestion admin
+# ============================================================
+
+GRANT_SOURCES = ("admin", "drop")
+
+
+async def _grant_problem(session, item: dict, user_id: int, roles: set[int], now: datetime) -> Optional[str]:
+    """Raison pour laquelle cet article ne peut pas être OFFERT à ce membre (None si OK).
+
+    Article offert : gratuit, ne touche ni au stock ni à la limite par membre,
+    et peut être un article masqué. Restent bloquants : article incomplet,
+    rôle déjà possédé, boost du même type déjà actif.
+    """
+    if item_problem(item):
+        return "Cet article est **incomplet** (cf. /eco articles)."
+    if item["type"] in ("role", "temp_role") and item["role_id"] in roles:
+        return f"Ce membre a **déjà** le rôle <@&{item['role_id']}>."
+    if item["type"] == "boost":
+        active = await _active_boost(session, item["guild_id"], user_id, now, item.get("boost_target") or "daily")
+        if active is not None:
+            ts = int(_as_aware_utc(active.expires_at).timestamp())
+            label = BOOST_TARGETS.get(active.boost_target, (active.boost_target,))[0]
+            return f"Ce membre a déjà un **boost {label}** actif (fin <t:{ts}:R>)."
+    return None
+
+
+async def check_grant(guild_id: int, user_id: int, item: dict, *, member_role_ids: Iterable[int]) -> Optional[str]:
+    async with get_session() as session:
+        return await _grant_problem(session, item, user_id, set(member_role_ids), _utcnow())
+
+
+async def grant_item(guild_id: int, user_id: int, item_id: int, *, member_role_ids: Iterable[int],
+                     source: str) -> dict:
+    """Ajoute gratuitement un exemplaire de l'article à l'inventaire. Renvoie l'achat créé.
+
+    Le rôle (article rôle / rôle temporaire) est à donner par l'appelant
+    (cf. utils/eco_inventory.py), qui annule l'ajout si Discord refuse.
+    """
+    if source not in GRANT_SOURCES:
+        raise ValueError(f"source inconnue : {source!r}")
+    roles = set(member_role_ids)
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            item = await session.get(EcoShopItem, item_id)
+            if item is None or item.guild_id != guild_id:
+                raise ShopError("Cet article **n'existe plus**.")
+            now = _utcnow()
+            problem = await _grant_problem(session, item.to_dict(), user_id, roles, now)
+            if problem:
+                raise ShopError(problem)
+            expires_at = None
+            if item.type in (EcoShopItemType.TEMP_ROLE, EcoShopItemType.BOOST):
+                expires_at = now + timedelta(seconds=item.duration_seconds)
+            row = EcoPurchase(
+                guild_id=guild_id, user_id=user_id, item_id=item.id, item_type=item.type,
+                item_name=item.name, item_emoji=item.emoji, price=0,
+                role_id=item.role_id if item.type in (EcoShopItemType.ROLE, EcoShopItemType.TEMP_ROLE) else None,
+                multiplier=item.multiplier if item.type == EcoShopItemType.BOOST else None,
+                boost_target=item.boost_target if item.type == EcoShopItemType.BOOST else "daily",
+                usable=bool(item.usable) if item.type == EcoShopItemType.ITEM else False,
+                expires_at=expires_at, source=source,
+            )
+            session.add(row)
+            await session.flush()
+            result = row.to_dict()
+    forget_exp_boost(guild_id, user_id)
+    return result
+
+
+async def revoke_purchase(guild_id: int, purchase_id: int, *, reason: str = "admin_removed") -> Optional[dict]:
+    """Retire un élément de l'inventaire (sans remboursement). None s'il n'est plus actif."""
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            row = (
+                await session.execute(
+                    select(EcoPurchase).where(EcoPurchase.id == purchase_id).with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalar_one_or_none()
+            if row is None or row.guild_id != guild_id or row.ended_at is not None:
+                return None
+            row.ended_at, row.end_reason = _utcnow(), reason
+            await session.flush()
+            result = row.to_dict()
+    forget_exp_boost(guild_id, result["user_id"])
+    return result
+
+
+async def reset_inventory(guild_id: int, user_id: int) -> list[dict]:
+    """Vide l'inventaire actif d'un membre (sans remboursement). Renvoie les éléments retirés."""
+    now = _utcnow()
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            rows = (
+                await session.execute(
+                    select(EcoPurchase).where(
+                        EcoPurchase.guild_id == guild_id, EcoPurchase.user_id == user_id, *_active_filter(now),
+                    ).with_for_update()
+                )
+            ).scalars().all()
+            for row in rows:
+                row.ended_at, row.end_reason = now, "admin_reset"
+            await session.flush()
+            result = [r.to_dict() for r in rows]
+    forget_exp_boost(guild_id, user_id)
+    return result
+
+
+async def inventory_summary(guild_id: int, *, present_ids: Optional[set[int]] = None) -> list[dict]:
+    """Éléments actuellement dans les inventaires, groupés par article (du plus courant au moins courant).
+
+    [{"name", "emoji", "type", "count", "holders"}]
+    """
+    now = _utcnow()
+    async with get_session() as session:
+        rows = (
+            await session.execute(
+                select(EcoPurchase.item_name, EcoPurchase.item_emoji, EcoPurchase.item_type, EcoPurchase.user_id)
+                .where(EcoPurchase.guild_id == guild_id, *_active_filter(now))
+            )
+        ).all()
+    groups: dict[tuple, dict] = {}
+    for name, emoji, type_, uid in rows:
+        if present_ids is not None and uid not in present_ids:
+            continue
+        key = (name, emoji, type_.value if hasattr(type_, "value") else str(type_))
+        g = groups.setdefault(key, {"name": name, "emoji": emoji, "type": key[2], "count": 0, "holders": set()})
+        g["count"] += 1
+        g["holders"].add(uid)
+    out = sorted(groups.values(), key=lambda g: (-g["count"], g["name"].lower()))
+    for g in out:
+        g["holders"] = len(g["holders"])
+    return out

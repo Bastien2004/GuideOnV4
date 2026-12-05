@@ -224,3 +224,47 @@ async def log_role_expired(guild: discord.Guild, purchase: dict, *, removed: boo
 async def log_shop_change(guild: discord.Guild, actor_id: int, change: str) -> None:
     """Création / modification / suppression d'un article (/eco articles)."""
     await send_eco_log(guild, "🛒 Boutique modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_SHOP)
+
+
+# ============================================================
+# 🎒 Inventaires (/eco inv_admin) et drops (/eco drop)
+# ============================================================
+
+def _items_lines(purchases: list[dict], limit: int = 15) -> list[str]:
+    lines = [f"➥ {_item_title(p['item_name'], p.get('item_emoji'))}" for p in purchases[:limit]]
+    if len(purchases) > limit:
+        lines.append(f"-# … et {len(purchases) - limit} autre(s).")
+    return lines
+
+
+async def log_inventory_change(guild: discord.Guild, *, actor_id: int, target_id: int, action: str,
+                               purchases: list[dict]) -> None:
+    """/eco inv_admin : `action` = "add" / "remove" / "reset"."""
+    titles = {
+        "add": ("🎒 Article ajouté à un inventaire", COLOR_ADD),
+        "remove": ("🎒 Article retiré d'un inventaire", COLOR_REMOVE),
+        "reset": ("🎒 Inventaire réinitialisé", COLOR_REMOVE),
+    }
+    title, color = titles[action]
+    lines = [f"**Membre** : <@{target_id}> (`{target_id}`)", f"**Par** : <@{actor_id}>"]
+    if action == "reset":
+        lines.append(f"**Éléments retirés** : {len(purchases)}")
+    lines += _items_lines(purchases)
+    await send_eco_log(guild, title, lines, color=color)
+
+
+async def log_drop(guild: discord.Guild, *, actor_id: int, channel_id: int, reward: str, winners_max: int,
+                   expires_at) -> None:
+    lines = [
+        f"**Par** : <@{actor_id}>",
+        f"**Salon** : <#{channel_id}>",
+        f"**Récompense** : {reward}",
+        f"**Gagnants** : {winners_max}",
+        f"**Fin** : <t:{int(expires_at.timestamp())}:R>",
+    ]
+    await send_eco_log(guild, "🎉 Drop lancé", lines, color=COLOR_INFO)
+
+
+async def log_drop_claim(guild: discord.Guild, *, user_id: int, reward: str, drop_id: int) -> None:
+    lines = [f"**Membre** : <@{user_id}> (`{user_id}`)", f"**Récompense** : {reward}", f"-# Drop n°{drop_id}"]
+    await send_eco_log(guild, "🎉 Drop récupéré", lines, color=COLOR_ADD)

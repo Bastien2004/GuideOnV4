@@ -1,5 +1,10 @@
 """
 views/eco/config_view.py — Interface de configuration du système d'économie (/eco config).
+
+« 💬 Gains » (2026-12) ouvre une page : argent gagné par message et par
+minute en vocal. Mêmes règles que l'EXP (même écouteur, cf.
+cogs/events/exp_listener.py) : un message rapporte au plus une fois par
+minute, et les salons / rôles exclus dans /exp config ne rapportent rien.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from utils.perm_admin import is_admin
 from utils.log_embed import COLOR_CONFIG
 from utils.managers.eco_log_manager import log_config_change, send_eco_log
 from utils.managers.eco_manager import (
+    MAX_ACTIVITY_GAIN,
     MAX_DAILY_AMOUNT,
     EcoError,
     load_eco_config,
@@ -88,6 +94,17 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
         TextDisplay(f"**🎁 Montant du /eco daily** :\n-# ➥ **{money(cfg['daily_amount'], cfg)}**"),
         accessory=btn_daily,
     ))
+    container.add_item(Separator())
+
+    # 💬 Gains par activité
+    btn_gains = Button(label="Gains", style=ButtonStyle.secondary, emoji="💬")
+    btn_gains.callback = _cb_open_gains(guild_id, bot, author_id)
+    per_msg, per_voice = cfg.get("money_per_message", 0), cfg.get("money_per_voice_minute", 0)
+    gains_txt = (
+        f"-# ➥ {money(per_msg, cfg)} par message · {money(per_voice, cfg)} par minute en vocal"
+        if per_msg or per_voice else "-# ➥ Désactivés : gagner de l'argent en discutant et en vocal."
+    )
+    container.add_item(Section(TextDisplay(f"**💬 Gains par activité** :\n{gains_txt}"), accessory=btn_gains))
     container.add_item(Separator())
 
     # 🏆 Classement
@@ -246,6 +263,117 @@ def _cb_edit_daily_amount(guild_id, bot, author_id):
             on_submit=on_submit,
         )
         await interaction.response.send_modal(modal)
+    return cb
+
+
+# ── 💬 Gains par activité ─────────────────────────────────────────
+
+async def create_gains_view(guild_id: int, bot, author_id: Optional[int]) -> BaseLayoutView:
+    """Page « Gains » : argent gagné par message et par minute en vocal."""
+    cfg = await load_eco_config(guild_id)
+    per_msg, per_voice = cfg.get("money_per_message", 0), cfg.get("money_per_voice_minute", 0)
+
+    view = BaseLayoutView(owner_id=author_id, timeout=600)
+    c = Container()
+    c.add_item(TextDisplay("# 💬 Gains par activité"))
+    c.add_item(Separator())
+    c.add_item(TextDisplay(
+        f"➥ **1 message** = **{money(per_msg, cfg)}**" + (" *(désactivé)*" if not per_msg else "") + "\n"
+        f"➥ **1 minute en vocal** = **{money(per_voice, cfg)}**" + (" *(désactivé)*" if not per_voice else "")
+    ))
+    c.add_item(Separator())
+    c.add_item(TextDisplay(
+        "**Règles** *(les mêmes que l'EXP)* :\n"
+        "-# • Un message rapporte **au plus une fois par minute** (anti-spam).\n"
+        "-# • En vocal, chaque minute complète est créditée (toutes les 5 minutes et à la sortie).\n"
+        "-# • Les salons, catégories et rôles **exclus dans /exp config** ne rapportent rien.\n"
+        "-# • Fonctionne même si le système d'EXP est désactivé. 0 = désactivé."
+    ))
+    c.add_item(Separator())
+    btn_edit = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
+    btn_edit.callback = _cb_edit_gains(guild_id, bot, author_id)
+    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="↩️")
+    btn_back.callback = _cb_back(guild_id, bot, author_id)
+    c.add_item(ActionRow(btn_edit, btn_back))
+    c.add_item(Separator())
+    c.add_item(TextDisplay("-# GuideOn Studio"))
+    view.add_item(c)
+    return view
+
+
+def _cb_open_gains(guild_id, bot, author_id):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await interaction.response.edit_message(view=await create_gains_view(guild_id, bot, author_id))
+    return cb
+
+
+def _cb_back(guild_id, bot, author_id):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        await _rerender(interaction, guild_id, bot, author_id)
+    return cb
+
+
+def parse_gain(raw: str) -> int:
+    """Montant d'un gain : entier entre 0 et MAX_ACTIVITY_GAIN (espaces acceptés)."""
+    value = "".join((raw or "").split())
+    if not value.isdigit() or int(value) > MAX_ACTIVITY_GAIN:
+        raise EcoError(f"Le montant doit être un nombre entier entre **0** et **{MAX_ACTIVITY_GAIN:,}**.".replace(",", " "))
+    return int(value)
+
+
+class EcoGainsModal(discord.ui.Modal):
+    """Montant par message + par minute en vocal."""
+
+    def __init__(self, *, cfg: dict, on_done) -> None:
+        super().__init__(title="💬 Gains par activité")
+        self._on_done = on_done
+        name = cfg.get("currency_name") or ""
+        self.per_message = discord.ui.TextInput(
+            label=f"Par message ({name})"[:45], default=str(cfg.get("money_per_message", 0)), max_length=7)
+        self.per_voice = discord.ui.TextInput(
+            label=f"Par minute en vocal ({name})"[:45], default=str(cfg.get("money_per_voice_minute", 0)), max_length=7)
+        self.add_item(self.per_message)
+        self.add_item(self.per_voice)
+
+    async def on_submit(self, interaction: Interaction) -> None:
+        await self._on_done(interaction, self.per_message.value, self.per_voice.value)
+
+
+def _cb_edit_gains(guild_id, bot, author_id):
+    check = _guard(author_id)
+
+    async def cb(interaction: Interaction):
+        if not await check(interaction):
+            return
+        cfg = await load_eco_config(guild_id)
+
+        async def on_done(inter: Interaction, raw_msg: str, raw_voice: str):
+            if not await check(inter):
+                return
+            try:
+                per_msg, per_voice = parse_gain(raw_msg), parse_gain(raw_voice)
+            except EcoError as exc:
+                await _reply_error(inter, str(exc))
+                return
+            new_cfg = await save_eco_config(guild_id, {"money_per_message": per_msg, "money_per_voice_minute": per_voice})
+            await inter.response.edit_message(view=await create_gains_view(guild_id, bot, author_id))
+            changes = []
+            if cfg.get("money_per_message", 0) != per_msg:
+                changes.append(f"**Gain par message** : {money(cfg.get('money_per_message', 0), new_cfg)} ➜ **{money(per_msg, new_cfg)}**")
+            if cfg.get("money_per_voice_minute", 0) != per_voice:
+                changes.append(f"**Gain par minute en vocal** : {money(cfg.get('money_per_voice_minute', 0), new_cfg)} ➜ **{money(per_voice, new_cfg)}**")
+            if changes:
+                await log_config_change(inter.guild, inter.user.id, "\n".join(changes))
+
+        await interaction.response.send_modal(EcoGainsModal(cfg=cfg, on_done=on_done))
     return cb
 
 

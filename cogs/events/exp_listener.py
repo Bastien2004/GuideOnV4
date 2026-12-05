@@ -14,6 +14,10 @@ interactions slash.
     vocal sont repris (avant : jamais suivis tant qu'ils ne se reconnectaient pas).
   - Exclusions (/exp config) : aucun gain dans les salons / catégories exclus
     (un fil hérite de son salon), ni pour les membres ayant un rôle exclu.
+  - Gains d'ARGENT par activité (/eco config → Gains, 2026-12) : même
+    écouteur, même délai anti-spam de 60 s par message, mêmes minutes
+    vocales et mêmes exclusions que l'EXP. Fonctionne aussi quand l'EXP est
+    désactivée (et inversement).
   - Notification de level-up (Components V2), désormais une annonce
     PERMANENTE dans un salon dédié configurable (cf. _notify_level_up) —
     plus le message éphémère de 8s dans le salon d'origine (2026-09, cf.
@@ -33,6 +37,7 @@ from typing import Optional
 import discord
 from discord.ext import commands, tasks
 
+from utils.managers.eco_manager import credit_activity, load_eco_config
 from utils.managers.exp_manager import add_exp, load_exp_config, tier_name_for_level
 from utils.managers.eco_shop_manager import exp_boost_multiplier
 from views.exp.levelup_view import build_levelup_view
@@ -162,16 +167,41 @@ class ExpListener(commands.Cog):
         user_id = message.author.id
 
         config = await load_exp_config(guild_id)
-        if not config.get("enabled", False):
+        exp_on = config.get("enabled", False)
+        money = await self._money_rate(guild_id, "money_per_message")
+        if not exp_on and not money:
             return
         if is_excluded(config, message.author, message.channel):
             return
 
+        # Délai anti-spam PARTAGÉ : un message rapporte l'EXP et l'argent au plus une fois par minute.
         if not self._can_gain_exp(guild_id, user_id):
             return
 
-        base_exp = config.get("exp_per_message", 10) * await self._shop_boost(guild_id, user_id)
-        await self._grant(message.guild, message.author, base_exp, config, source="message")
+        if exp_on:
+            base_exp = config.get("exp_per_message", 10) * await self._shop_boost(guild_id, user_id)
+            await self._grant(message.guild, message.author, base_exp, config, source="message")
+        if money:
+            await self._grant_money(guild_id, user_id, money, kind="message")
+
+    # ----------------------------------------------------
+    # Gains d'argent (système économie)
+    # ----------------------------------------------------
+    @staticmethod
+    async def _money_rate(guild_id: int, key: str) -> int:
+        """Montant configuré dans /eco config (0 = désactivé ; jamais bloquant)."""
+        try:
+            return int((await load_eco_config(guild_id)).get(key) or 0)
+        except Exception:
+            log.exception("[EXP] Lecture de la config économie échouée (guild=%s)", guild_id)
+            return 0
+
+    @staticmethod
+    async def _grant_money(guild_id: int, user_id: int, amount: int, *, kind: str) -> None:
+        try:
+            await credit_activity(guild_id, user_id, amount, kind=kind)
+        except Exception:
+            log.exception("[EXP] Gain d'argent (%s) échoué (guild=%s, user=%s)", kind, guild_id, user_id)
 
     async def _grant(self, guild: discord.Guild, member: discord.Member, amount: int, config: dict, *, source: str) -> None:
         """Ajoute l'EXP (bonus du rôle boost compris) et annonce un passage de niveau."""
@@ -220,10 +250,15 @@ class ExpListener(commands.Cog):
         if minutes <= 0:
             return
         config = await load_exp_config(guild.id)
-        if not config.get("enabled", False) or is_excluded(config, member, channel):
+        exp_on = config.get("enabled", False)
+        money = await self._money_rate(guild.id, "money_per_voice_minute")
+        if (not exp_on and not money) or is_excluded(config, member, channel):
             return
-        gained = minutes * config.get("exp_per_voice_minute", 2) * await self._shop_boost(guild.id, member.id)
-        await self._grant(guild, member, gained, config, source="vocal")
+        if exp_on:
+            gained = minutes * config.get("exp_per_voice_minute", 2) * await self._shop_boost(guild.id, member.id)
+            await self._grant(guild, member, gained, config, source="vocal")
+        if money:
+            await self._grant_money(guild.id, member.id, minutes * money, kind="voice")
 
     @commands.Cog.listener()
     async def on_voice_state_update(

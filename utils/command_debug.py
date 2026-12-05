@@ -77,6 +77,10 @@ _COOLDOWNS: dict[str, tuple[int, int]] = {
     "eco_shop": (1, 10),
     "eco_inventaire": (1, 10),
     "eco_articles": (1, 10),
+    "eco_config_shop": (1, 10),
+    "eco_top": (1, 10),
+    "eco_drop": (1, 10),
+    "eco_inv_admin": (1, 10),
     # ── EXP ──
     "exp_config": (1, 15),
     "exp_gestion": (1, 10),
@@ -222,6 +226,10 @@ _PERMISSIONS: dict[str, tuple[str, str | None]] = {
     "eco_shop": ("aucune", None),
     "eco_inventaire": ("aucune", None),
     "eco_articles": ("discord_admin", "Administrateur (Discord)"),
+    "eco_config_shop": ("discord_admin", "Administrateur (Discord)"),
+    "eco_top": ("discord_admin", "Administrateur (Discord)"),
+    "eco_drop": ("discord_admin", "Administrateur (Discord)"),
+    "eco_inv_admin": ("discord_admin", "Administrateur (Discord)"),
     # ── EXP ──
     "exp_config": ("discord_admin", "Administrateur (Discord)"),
     "exp_gestion": ("discord_admin", "Administrateur (Discord)"),

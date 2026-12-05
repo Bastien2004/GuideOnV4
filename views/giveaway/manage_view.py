@@ -15,6 +15,9 @@ Affiche les infos d'un giveaway et propose des actions selon son état :
   journalisée dans les logs de modération.
 
 Actions destructives (Terminer / Supprimer) protégées par modal de confirmation.
+
+2026-12-05 : les boutons d'action sont remplacés par UN menu déroulant
+« ⚙️ Choisir une action » (mêmes actions, mêmes vérifications).
 """
 from __future__ import annotations
 
@@ -130,46 +133,42 @@ async def create_manage_view(giveaway_data: dict, guild: discord.Guild,
 
     container.add_item(Separator())
 
-    # ── Actions ───────────────────────────────────────
-    btn_parts = Button(label="Participants", style=ButtonStyle.secondary, emoji="👥")
-    btn_parts.callback = _cb_view_participants(gid, guild, owner_id, is_gold_guild)
-    btn_del = Button(label="Supprimer", style=ButtonStyle.danger, emoji="🗑️")
-    btn_del.callback = _cb_delete(gid, guild, owner_id, is_gold_guild)
-
+    # ── Actions (menu déroulant) ──────────────────────
+    actions: list[tuple[str, str, str, str, object]] = []  # (valeur, libellé, emoji, description, callback)
     if not ended:
         container.add_item(TextDisplay(
             "### ⚙️ Actions\n"
-            "-# ⏱️ **Prolonger** / **Réduire** : décale la fin · 🛑 **Terminer** : tire les gagnants maintenant\n"
-            "-# ✏️ **Prix** / **Gagnants** : modifie le giveaway en cours · 👥 liste *(Gold+)*"
+            "-# Prolonger, réduire ou terminer le giveaway, modifier le prix ou le nombre de gagnants, "
+            "voir les participants *(Gold+)* ou le supprimer."
         ))
-        btn_ext = Button(label="Prolonger", style=ButtonStyle.primary, emoji="⏱️")
-        btn_ext.callback = _cb_adjust_time(gid, guild, owner_id, is_gold_guild, extend=True)
-        btn_red = Button(label="Réduire", style=ButtonStyle.primary, emoji="⏳")
-        btn_red.callback = _cb_adjust_time(gid, guild, owner_id, is_gold_guild, extend=False)
-        btn_end = Button(label="Terminer", style=ButtonStyle.danger, emoji="🛑")
-        btn_end.callback = _cb_end_now(gid, guild, owner_id, is_gold_guild)
-        container.add_item(ActionRow(btn_ext, btn_red, btn_end))
-
-        btn_prize = Button(label="Prix", style=ButtonStyle.secondary, emoji="✏️")
-        btn_prize.callback = _cb_edit_prize(gid, guild, owner_id, is_gold_guild)
-        btn_wc = Button(label="Gagnants", style=ButtonStyle.secondary, emoji="✏️")
-        btn_wc.callback = _cb_edit_winners_count(gid, guild, owner_id, is_gold_guild)
-        container.add_item(ActionRow(btn_prize, btn_wc, btn_parts, btn_del))
+        actions += [
+            ("extend", "Prolonger", "⏱️", "Repousse la fin", _cb_adjust_time(gid, guild, owner_id, is_gold_guild, extend=True)),
+            ("reduce", "Réduire", "⏳", "Avance la fin", _cb_adjust_time(gid, guild, owner_id, is_gold_guild, extend=False)),
+            ("end", "Terminer maintenant", "🛑", "Tire les gagnants tout de suite", _cb_end_now(gid, guild, owner_id, is_gold_guild)),
+            ("prize", "Modifier le prix", "✏️", "Change le lot du giveaway", _cb_edit_prize(gid, guild, owner_id, is_gold_guild)),
+            ("winners", "Modifier le nombre de gagnants", "🏆", "Change le nombre de gagnants",
+             _cb_edit_winners_count(gid, guild, owner_id, is_gold_guild)),
+        ]
     else:
         # Reroll impossible si plus aucun participant éligible n'a jamais
-        # gagné (Paul, 2026-12-01) : le bouton est grisé au lieu de laisser
-        # cliquer pour rien.
+        # gagné (Paul, 2026-12-01) : l'action n'est pas proposée.
         can_reroll = (not cancelled) and await count_eligible_replacements(guild, giveaway_data, limit=1) > 0
         actions_text = (
             "### ⚙️ Actions\n"
-            "-# 🔄 **Reroll** : remplace tout ou partie des gagnants (anciens gagnants exclus) · 👥 liste *(Gold+)*"
+            "-# Reroll (remplace tout ou partie des gagnants, anciens gagnants exclus), "
+            "participants *(Gold+)* ou suppression."
         )
         if not can_reroll and not cancelled:
             actions_text += "\n-# ⚠️ Aucun participant éligible : reroll impossible."
         container.add_item(TextDisplay(actions_text))
-        btn_reroll = Button(label="Reroll", style=ButtonStyle.primary, emoji="🔄", disabled=not can_reroll)
-        btn_reroll.callback = _cb_reroll(gid, guild, owner_id, is_gold_guild)
-        container.add_item(ActionRow(btn_reroll, btn_parts, btn_del))
+        if can_reroll:
+            actions.append(("reroll", "Reroll", "🔄", "Remplace des gagnants", _cb_reroll(gid, guild, owner_id, is_gold_guild)))
+    actions += [
+        ("participants", "Participants", "👥", "Liste des participants (Gold+)"
+         if not is_gold_guild else "Liste des participants", _cb_view_participants(gid, guild, owner_id, is_gold_guild)),
+        ("delete", "Supprimer", "🗑️", "Supprime le giveaway (confirmation)", _cb_delete(gid, guild, owner_id, is_gold_guild)),
+    ]
+    container.add_item(ActionRow(_actions_select(actions)))
 
     container.add_item(Separator())
     container.add_item(TextDisplay("-# GuideOn Studio"))
@@ -181,6 +180,26 @@ async def create_manage_view(giveaway_data: dict, guild: discord.Guild,
 # ======================================================
 # ===================== HELPERS ========================
 # ======================================================
+
+def _actions_select(actions: list) -> Select:
+    """Menu « Choisir une action » : chaque option appelle le callback de l'ancien bouton."""
+    callbacks = {value: cb for value, _label, _emoji, _desc, cb in actions}
+    select = Select(
+        placeholder="⚙️ Choisir une action",
+        min_values=1, max_values=1,
+        options=[SelectOption(label=label, value=value, emoji=emoji, description=desc[:100])
+                 for value, label, emoji, desc, _cb in actions],
+    )
+
+    async def on_select(interaction: Interaction) -> None:
+        value = select.values[0] if select.values else None
+        cb = callbacks.get(value)
+        if cb is not None:
+            await cb(interaction)
+
+    select.callback = on_select
+    return select
+
 
 def _guard(owner_id: int):
     """Auteur de la commande ET administrateur au moment du clic."""

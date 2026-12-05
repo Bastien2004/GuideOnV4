@@ -15,7 +15,7 @@ from utils.db.models.boutique import ShopEntry, ShopRole
 from utils.db.models.bug_report import BugReport
 from utils.db.models.command_stats import CommandStatDaily
 from utils.db.models.control_admin import CommandControl
-from utils.db.models.eco import EcoAccount, EcoConfig, EcoTransactionLog
+from utils.db.models.eco import EcoAccount, EcoActivityTotal, EcoConfig, EcoDrop, EcoDropClaim, EcoTransactionLog
 from utils.db.models.eco_shop import EcoPurchase, EcoShopItem
 from utils.db.models.exp import ExpConfig, ExpUser
 from utils.db.models.giveaway import Giveaway, GiveawayBlacklist, GiveawayParticipant
@@ -72,6 +72,9 @@ __all__ = [
     "CommandControl",
     "CommandStatDaily",
     "EcoAccount",
+    "EcoActivityTotal",
+    "EcoDrop",
+    "EcoDropClaim",
     "EcoConfig",
     "EcoPurchase",
     "EcoShopItem",

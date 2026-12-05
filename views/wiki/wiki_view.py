@@ -175,6 +175,10 @@ CATEGORIES: dict[str, dict] = {
                 ("eco shop",             "🛒 Affiche la boutique du serveur"),
                 ("eco inventaire",       "🎒 Affiche tes achats de la boutique"),
                 ("eco articles",         "🛒 Gère les articles de la boutique"),
+                ("eco config_shop",      "🎨 Personnalise la boutique"),
+                ("eco top",              "📊 Statistiques de l'économie"),
+                ("eco drop",             "🎉 Lance un drop dans un salon"),
+                ("eco inv_admin",        "🎒 Gère l'inventaire d'un membre"),
             ],
         },
     "rappel": {

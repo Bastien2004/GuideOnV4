@@ -686,6 +686,14 @@ class EcoUpdate(_Body):
     currency_symbol: str | None = None    # validé par eco_mgr.normalize_currency_symbol
     log_channel_id: Snowflake | None = None  # null = logs économie désactivés
     pay_enabled: bool | None = None          # /eco pay
+    # Gains par activité (mêmes règles que l'EXP) : 0 = désactivé.
+    money_per_message: int | None = Field(default=None, ge=0, le=eco_mgr.MAX_ACTIVITY_GAIN)
+    money_per_voice_minute: int | None = Field(default=None, ge=0, le=eco_mgr.MAX_ACTIVITY_GAIN)
+    # Personnalisation du /eco shop (/eco config_shop). null ou "" = GuideOn.
+    shop_title: str | None = Field(default=None, max_length=100)
+    shop_description: str | None = Field(default=None, max_length=1000)
+    shop_color: str | None = Field(default=None, max_length=7)      # "#5865F2"
+    shop_image_url: str | None = Field(default=None, max_length=512)  # Gold+
 
 
 @router.get("/guilds/{guild_id}/eco")
@@ -698,9 +706,28 @@ async def eco_get(ctx: GuildCtx = Depends(guild_access("eco_config"))):
 @_on_bot_loop
 async def eco_update(payload: EcoUpdate, ctx: GuildCtx = Depends(guild_access("eco_config"))):
     data = _changes(payload)
-    for key in ("daily_amount", "leaderboard_enabled", "currency_name", "currency_symbol", "pay_enabled"):
+    for key in ("daily_amount", "leaderboard_enabled", "currency_name", "currency_symbol", "pay_enabled",
+                "money_per_message", "money_per_voice_minute"):
         if key in data and data[key] is None:
             raise _fail(422, f"{key} ne peut pas être null.")
+    for key in ("shop_title", "shop_description"):
+        if key in data:
+            value = (data[key] or "").strip()
+            data[key] = (" ".join(value.split()) if key == "shop_title" else value) or None
+    if "shop_color" in data:
+        from views.eco.config_shop_view import parse_color
+        try:
+            data["shop_color"] = parse_color(data["shop_color"] or "")
+        except ValueError as exc:
+            raise _fail(422, str(exc).replace("`", ""))
+    if data.get("shop_image_url"):
+        _require_gold(ctx, "L'image de la boutique")
+        from utils.bienvenue_render import is_valid_image_url
+        if not is_valid_image_url(data["shop_image_url"].strip()):
+            raise _fail(422, "shop_image_url : lien https vers une image (Discord, Imgur, .png, .jpg, .jpeg, .gif, .webp).")
+        data["shop_image_url"] = data["shop_image_url"].strip()
+    elif "shop_image_url" in data:
+        data["shop_image_url"] = None
     try:
         if "currency_name" in data:
             data["currency_name"] = eco_mgr.normalize_currency_name(data["currency_name"])
@@ -736,6 +763,12 @@ _ECO_LABELS = {
     "currency_symbol": "Symbole de la monnaie",
     "log_channel_id": "Salon des logs",
     "pay_enabled": "Dons (/eco pay)",
+    "money_per_message": "Gain par message",
+    "money_per_voice_minute": "Gain par minute en vocal",
+    "shop_title": "Titre de la boutique",
+    "shop_description": "Description de la boutique",
+    "shop_color": "Couleur de la boutique",
+    "shop_image_url": "Image de la boutique",
 }
 
 
@@ -746,6 +779,15 @@ def _eco_value(key: str, value: Any) -> str:
         return f"<#{value}>" if value else "aucun"
     if key == "currency_name":
         return discord.utils.escape_markdown(str(value))
+    if key in ("shop_title", "shop_description"):
+        if not value:
+            return "texte GuideOn"
+        text = discord.utils.escape_mentions(discord.utils.escape_markdown(str(value)))
+        return text if len(text) <= 100 else text[:99] + "…"
+    if key == "shop_color":
+        return f"#{value:06X}" if value is not None else "par défaut"
+    if key == "shop_image_url":
+        return "ajoutée" if value else "retirée"
     return str(value)
 
 

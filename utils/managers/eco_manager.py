@@ -35,6 +35,7 @@ from utils.db.models.eco import (
     DEFAULT_LEADERBOARD_ENABLED,
     DEFAULT_PAY_ENABLED,
     EcoAccount,
+    EcoActivityTotal,
     EcoConfig,
     EcoTransactionLog,
     EcoTransactionType,
@@ -245,7 +246,17 @@ DEFAULT_CONFIG: dict = {
     "currency_symbol": DEFAULT_CURRENCY_SYMBOL,
     "log_channel_id": None,
     "pay_enabled": DEFAULT_PAY_ENABLED,
+    # Gains par activité (0 = désactivé).
+    "money_per_message": 0,
+    "money_per_voice_minute": 0,
+    # /eco config_shop (None = GuideOn).
+    "shop_title": None,
+    "shop_description": None,
+    "shop_color": None,
+    "shop_image_url": None,
 }
+
+MAX_ACTIVITY_GAIN = 100_000  # par message / par minute en vocal
 
 _config_cache: dict[int, tuple[dict, float]] = {}
 _config_cache_lock = asyncio.Lock()
@@ -704,3 +715,141 @@ async def get_transaction_history(guild_id: int, user_id: int, limit: int = 20) 
             )
         ).scalars().all()
     return [r.to_dict() for r in rows]
+
+
+
+# ============================================================
+# 🗓️ Jour courant (heure de Paris)
+# ============================================================
+
+def _paris_tz():
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("Europe/Paris")
+    except Exception:  # base des fuseaux absente : on reste en UTC
+        return timezone.utc
+
+
+def today_start_utc(now: Optional[datetime] = None) -> datetime:
+    """Minuit (heure de Paris) du jour courant, en UTC."""
+    tz = _paris_tz()
+    local = (now or _utcnow()).astimezone(tz)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
+def today_paris(now: Optional[datetime] = None):
+    return (now or _utcnow()).astimezone(_paris_tz()).date()
+
+
+# ============================================================
+# 💬 Gains par activité (messages / vocal)
+# ============================================================
+
+async def credit_activity(guild_id: int, user_id: int, amount: int, *, kind: str) -> Optional[EcoMutationResult]:
+    """Crédite un gain d'activité (`kind` = "message" ou "voice").
+
+    Pas de ligne d'historique par message (trop de volume) : le total du
+    jour est cumulé dans EcoActivityTotal (pour /eco top).
+    """
+    amount = int(amount)
+    if amount <= 0:
+        return None
+    day = today_paris()
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            row = await _locked_account(session, guild_id, user_id, create=True)
+            old = row.balance
+            row.balance = old + amount
+            total = await session.get(EcoActivityTotal, (guild_id, day), with_for_update=True)
+            if total is None:
+                total = EcoActivityTotal(guild_id=guild_id, day=day, message_amount=0, voice_amount=0)
+                session.add(total)
+            if kind == "voice":
+                total.voice_amount = (total.voice_amount or 0) + amount
+            else:
+                total.message_amount = (total.message_amount or 0) + amount
+            new = row.balance
+    return EcoMutationResult(guild_id, user_id, old, new, amount)
+
+
+async def credit_drop(guild_id: int, user_id: int, amount: int, *, drop_id: int, actor_id: Optional[int]) -> EcoMutationResult:
+    """Argent récupéré dans un /eco drop (historique : type « drop »)."""
+    amount = int(amount)
+    async with _get_lock(guild_id):
+        async with get_session() as session:
+            row = await _locked_account(session, guild_id, user_id, create=True)
+            old = row.balance
+            row.balance = old + amount
+            _log_transaction(
+                session, guild_id=guild_id, user_id=user_id, type_=EcoTransactionType.DROP,
+                amount=amount, balance_after=row.balance, actor_id=actor_id, reason=f"Drop n°{drop_id}",
+            )
+            new = row.balance
+    return EcoMutationResult(guild_id, user_id, old, new, amount)
+
+
+# ============================================================
+# 📊 Statistiques (/eco top)
+# ============================================================
+
+async def economy_stats(guild_id: int, *, present_ids: Optional[set[int]] = None) -> dict:
+    """Chiffres du système pour /eco top.
+
+    present_ids : membres encore sur le serveur (les comptes des membres
+    partis sont déjà à 0, mais on ne compte que les présents par sécurité).
+    """
+    since = today_start_utc()
+    async with get_session() as session:
+        rows = (
+            await session.execute(
+                select(EcoAccount.user_id, EcoAccount.balance)
+                .where(EcoAccount.guild_id == guild_id, EcoAccount.balance > 0)
+            )
+        ).all()
+        today = (
+            await session.execute(
+                select(EcoTransactionLog.type, func.coalesce(func.sum(EcoTransactionLog.amount), 0), func.count())
+                .where(EcoTransactionLog.guild_id == guild_id, EcoTransactionLog.created_at >= since)
+                .group_by(EcoTransactionLog.type)
+            )
+        ).all()
+        activity = await session.get(EcoActivityTotal, (guild_id, today_paris()))
+
+    balances = [b for uid, b in rows if present_ids is None or uid in present_ids]
+    balances.sort()
+    total = sum(balances)
+    n = len(balances)
+    median = 0
+    if n:
+        median = balances[n // 2] if n % 2 else (balances[n // 2 - 1] + balances[n // 2]) // 2
+    richest = max(((uid, b) for uid, b in rows if present_ids is None or uid in present_ids),
+                  key=lambda r: (r[1], -r[0]), default=None)
+
+    by_type = {(t.value if hasattr(t, "value") else str(t)): (int(amount), int(count)) for t, amount, count in today}
+    message_today = int(activity.message_amount) if activity else 0
+    voice_today = int(activity.voice_amount) if activity else 0
+
+    def amt(key: str) -> int:
+        return by_type.get(key, (0, 0))[0]
+
+    created_today = {
+        "daily": amt("daily"),
+        "admin_add": amt("admin_add"),
+        "drop": amt("drop"),
+        "messages": message_today,
+        "voice": voice_today,
+        "refund": amt("shop_refund"),
+    }
+    return {
+        "circulation": total,
+        "accounts": n,
+        "average": (total // n) if n else 0,
+        "median": median,
+        "richest": richest,
+        "created_today": created_today,
+        "created_today_total": sum(created_today.values()),
+        "removed_today": -amt("admin_remove"),
+        "spent_today": -amt("shop_purchase"),
+        "transfers_today": amt("transfer_in"),
+        "dailies_today": by_type.get("daily", (0, 0))[1],
+    }

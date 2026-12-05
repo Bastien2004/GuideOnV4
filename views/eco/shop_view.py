@@ -12,6 +12,10 @@ passe dans un seul message qui change de page :
   Résultat   : achat effectué (ou refus / remboursement) avec « Retour à
                la boutique ».
 
+Personnalisation (/eco config_shop, 2026-12) : titre, description, couleur
+de la barre et image (Gold+) du catalogue ; texte GuideOn par défaut. La
+couleur s'applique à toutes les pages de la boutique.
+
 Une seule vue (EcoShopView) reconstruit ses composants à chaque page : pas
 d'ancien écran qui expirerait par-dessus le nouveau. L'achat réel est fait
 par eco_shop_manager.purchase(), qui refait toutes les vérifications ; le
@@ -26,8 +30,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import discord
-from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
+from discord import ButtonStyle, Interaction, MediaGalleryItem, SelectOption
+from discord.ui import ActionRow, Button, Container, MediaGallery, Select, Separator, TextDisplay
 
 from utils.managers.eco_log_manager import log_purchase, log_refund
 from utils.managers.eco_manager import DAILY_COOLDOWN, EcoError, _as_aware_utc, get_balance, load_eco_config, money
@@ -142,6 +146,42 @@ async def purchase_problem(guild: discord.Guild, member, item: Optional[dict], b
 
 
 # ============================================================
+# 🎨 Personnalisation (/eco config_shop)
+# ============================================================
+
+DEFAULT_SHOP_TITLE = "Boutique du serveur"
+
+
+def shop_title(cfg: dict) -> str:
+    return safe_text(cfg.get("shop_title")) or DEFAULT_SHOP_TITLE
+
+
+def default_shop_description(cfg: dict) -> str:
+    return (
+        f"Échange tes **{safe_text(cfg['currency_name'])}** contre des **rôles**, des **objets** et des **boosts** !\n"
+        "Découvre la liste des **articles** en __vente__ avec le menu ci-dessous."
+    )
+
+
+def shop_description(cfg: dict) -> str:
+    """Description personnalisée (mise en forme gardée, mentions neutralisées) ou texte GuideOn."""
+    custom = (cfg.get("shop_description") or "").strip()
+    return discord.utils.escape_mentions(custom) if custom else default_shop_description(cfg)
+
+
+def shop_image(cfg: dict, guild_id: int) -> Optional[str]:
+    """Image du catalogue : seulement si le serveur est Gold+ (sinon gardée en base, non affichée)."""
+    url = cfg.get("shop_image_url")
+    if not url:
+        return None
+    from utils.boutique.gold_manager import is_gold
+    try:
+        return url if is_gold(guild_id) else None
+    except Exception:
+        return None
+
+
+# ============================================================
 # 🛒 Vue de la boutique (privée)
 # ============================================================
 
@@ -176,7 +216,8 @@ class EcoShopView(BaseLayoutView):
     # ---------- pages ----------
 
     def _frame(self, title: str) -> Container:
-        container = Container()
+        color = self.cfg.get("shop_color") if self.cfg else None
+        container = Container(accent_colour=discord.Colour(color) if color is not None else None)
         container.add_item(TextDisplay(title))
         container.add_item(Separator())
         return container
@@ -190,7 +231,10 @@ class EcoShopView(BaseLayoutView):
         self.clear_items()
         self.item = None
         cfg = self.cfg
-        c = self._frame(f"# {EMOJI_SHOP} Boutique du serveur")
+        c = self._frame(f"# {EMOJI_SHOP} {shop_title(cfg)}")
+        image = shop_image(cfg, self.guild.id)
+        if image:
+            c.add_item(MediaGallery(MediaGalleryItem(media=image)))
 
         stats = [f"🛒 **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente."]
         if self.best:
@@ -199,10 +243,7 @@ class EcoShopView(BaseLayoutView):
         stats.append(f"💰 Ton solde : **{money(self.balance, cfg)}**.")
         
         c.add_item(TextDisplay(
-            f"Échange tes **{safe_text(cfg['currency_name'])}** contre des **rôles**, des **objets** et des **boosts** !\n"
-            "Découvre la liste des **articles** en __vente__ avec le menu ci-dessous.\n\n"
-            
-            + "\n".join(f"➥ {line}" for line in stats)
+            shop_description(cfg) + "\n\n" + "\n".join(f"➥ {line}" for line in stats)
         ))
         c.add_item(Separator())
 

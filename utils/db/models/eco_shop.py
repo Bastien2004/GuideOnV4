@@ -139,8 +139,11 @@ class EcoPurchase(Base, TimestampMixin):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Fin de vie : objet utilisé, rôle temporaire retiré, départ du serveur.
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # "used" / "expired" / "left" / "refunded" (None tant que l'achat est actif).
+    # "used" / "expired" / "left" / "refunded" / "admin_removed" / "admin_reset"
+    # (None tant que l'achat est actif).
     end_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Origine : "shop" (achat), "admin" (/eco inv_admin, gratuit), "drop" (/eco drop, gratuit).
+    source: Mapped[str] = mapped_column(String(16), default="shop", nullable=False, server_default="shop")
 
     __table_args__ = (
         Index("ix_eco_purchases_guild_user", "guild_id", "user_id"),
@@ -166,5 +169,6 @@ class EcoPurchase(Base, TimestampMixin):
             "expires_at": self.expires_at,
             "ended_at": self.ended_at,
             "end_reason": self.end_reason,
+            "source": self.source or "shop",
             "created_at": self.created_at,
         }
