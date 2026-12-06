@@ -40,7 +40,7 @@ def item_effect(item: dict, guild: Optional[discord.Guild]) -> str:
         return f"{emoji} Rôle {role_text(guild, item.get('role_id'))} pendant **{format_item_duration(item.get('duration_seconds'))}**"
     if t == "boost":
         return f"{emoji} {boost_label(item.get('boost_target'))} **x{item.get('multiplier') or '?'}** pendant **{format_item_duration(item.get('duration_seconds'))}**"
-    return f"{emoji} `Objet {'utilisable' if item.get('usable') else 'de collection'}`"
+    return f"`{emoji}` **Type** : {'utilisable' if item.get('usable') else 'collectionnable'}"
 
 
 def boost_label(target: Optional[str]) -> str:

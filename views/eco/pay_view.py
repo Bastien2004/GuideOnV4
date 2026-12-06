@@ -1,11 +1,5 @@
 """
-views/eco/pay_view.py — Confirmation d'un don /eco pay.
-
-Tout est discret : la confirmation est éphémère (visible uniquement par
-l'envoyeur), le receveur est prévenu en MP et le don part dans les logs
-économie. Le don n'est réellement effectué qu'au clic sur « Confirmer » :
-les vérifications (dons activés, receveur toujours sur le serveur, solde
-suffisant) sont refaites à ce moment-là.
+views/eco/pay_view.py — Interface de confirmation d'un don (/eco pay).
 """
 
 from __future__ import annotations
@@ -26,13 +20,29 @@ from views._components.base_view import BaseLayoutView
 
 log = logging.getLogger(__name__)
 
-PAY_CONFIRM_TIMEOUT = 60
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
 EMOJI_VALIDER = "<:valider:1495444292867723284>"
 EMOJI_ANNULER = "<:annuler:1495444256754761979>"
+EMOJI_MONEY = "<:money:1558435137534959636>"
+EMOJI_ECHANGE = "<:echange:1579203373964730529>"
 
+# ============================================================
+# ⚙️ Paramètres
+# ============================================================
+
+PAY_CONFIRM_TIMEOUT = 120
+
+
+# ============================================================
+# 🧰 Outils
+# ============================================================
 
 def _quote(message: str) -> str:
-    """Message du don, échappé et cité (plusieurs lignes possibles)."""
+    """Message du don."""
     safe = discord.utils.escape_markdown(discord.utils.escape_mentions(message))
     return "\n".join(f"> {line}" for line in safe.splitlines() or [""])
 
@@ -41,12 +51,15 @@ def _quote(message: str) -> str:
 # 💌 MP au receveur
 # ============================================================
 
-def build_receiver_dm(guild: discord.Guild, sender: discord.abc.User, result: EcoTransferResult,
-                      cfg: dict, message: Optional[str]) -> LayoutView:
+def build_receiver_dm(guild: discord.Guild, sender: discord.abc.User, result: EcoTransferResult, cfg: dict, message: Optional[str]) -> LayoutView:
+    """Création du message envoyé en MP."""
+
     view = LayoutView(timeout=None)
     container = eco_container()
-    container.add_item(TextDisplay("# 💸 Tu as reçu un don !"))
+    container.add_item(TextDisplay(f"# {EMOJI_MONEY} Réception de don !"))
+
     container.add_item(Separator())
+
     body = (
         f"**{discord.utils.escape_markdown(sender.display_name)}** t'a envoyé **{money(result.amount, cfg)}** "
         f"sur **{discord.utils.escape_markdown(guild.name)}**."
@@ -55,36 +68,38 @@ def build_receiver_dm(guild: discord.Guild, sender: discord.abc.User, result: Ec
         body += f"\n{_quote(message)}"
     body += f"\n-# ➥ Nouveau solde : **{money(result.receiver_new, cfg)}**"
     container.add_item(TextDisplay(body))
+
     container.add_item(Separator())
-    container.add_item(TextDisplay(f"-# {cfg['currency_name']} · GuideOn Studio"))
+
+    container.add_item(TextDisplay(f"GuideOn Studio"))
     view.add_item(container)
     return view
 
 
 # ============================================================
-# 🧩 Vue de confirmation
+# 🧩 Interface de confirmation
 # ============================================================
 
 class EcoPayConfirmView(BaseLayoutView):
-    """Récapitulatif du don + boutons Confirmer / Annuler (envoyeur uniquement)."""
+    """Récap du don + boutons Confirmer / Annuler."""
 
-    def __init__(self, *, guild: discord.Guild, sender: discord.abc.User, receiver: discord.abc.User,
-                 amount: int, balance: int, cfg: dict, message: Optional[str] = None):
+    def __init__(self, *, guild: discord.Guild, sender: discord.abc.User, receiver: discord.abc.User, amount: int, balance: int, cfg: dict, message: Optional[str] = None):
         super().__init__(owner_id=sender.id, timeout=PAY_CONFIRM_TIMEOUT)
         self.guild, self.sender, self.receiver = guild, sender, receiver
         self.amount, self.balance, self.cfg, self.message_text = amount, balance, cfg, message
-        self._handled = False  # anti double clic
+        self._handled = False
 
         container = eco_container()
-        container.add_item(TextDisplay("# 💸 Confirmer le don"))
+        container.add_item(TextDisplay(f"# {EMOJI_ECHANGE} Confirmer le don"))
         container.add_item(Separator())
         lines = [
-            f"**Pour** : {receiver.mention} (`{receiver.id}`)",
-            f"**Montant** : **{money(amount, cfg)}**",
+            f"`👤` **Pour** : {receiver.mention} (`{receiver.id}`)",
+            f"`💸` **Montant** : **{money(amount, cfg)}**",
+            f"`⏱️` **Expire** <t:{int(discord.utils.utcnow().timestamp()) + PAY_CONFIRM_TIMEOUT}:R>"
         ]
         if message:
-            lines.append(f"**Message** :\n{_quote(message)}")
-        lines.append(f"-# ➥ Ton solde : {money(balance, cfg)} ➜ **{money(balance - amount, cfg)}**")
+            lines.append(f"`💬` **Message** :\n{_quote(message)}")
+
         container.add_item(TextDisplay("\n".join(lines)))
         container.add_item(Separator())
 
@@ -93,7 +108,6 @@ class EcoPayConfirmView(BaseLayoutView):
         self.btn_cancel = Button(label="Annuler", style=ButtonStyle.secondary, emoji=EMOJI_ANNULER)
         self.btn_cancel.callback = self._on_cancel
         container.add_item(ActionRow(self.btn_confirm, self.btn_cancel))
-        container.add_item(TextDisplay(f"-# Expire <t:{int(discord.utils.utcnow().timestamp()) + PAY_CONFIRM_TIMEOUT}:R>"))
         self.add_item(container)
 
     async def _finish(self, interaction: Interaction, view: discord.ui.View) -> None:
@@ -113,22 +127,22 @@ class EcoPayConfirmView(BaseLayoutView):
             return
         self._handled = True
 
-        # Revérifications au moment du clic.
         cfg = await load_eco_config(self.guild.id)
         if not cfg.get("pay_enabled", True):
             await self._finish(interaction, error_container("Les **dons** ont été désactivés sur ce serveur."))
             return
+        
         if self.guild.get_member(self.receiver.id) is None:
-            await self._finish(interaction, error_container("Ce membre n'est **plus sur le serveur**. Don annulé."))
+            await self._finish(interaction, error_container("Ce membre n'est **plus sur le serveur**."))
             return
 
         try:
-            result = await transfer(
-                self.guild.id, self.sender.id, self.receiver.id, self.amount, message=self.message_text,
-            )
+            result = await transfer(self.guild.id, self.sender.id, self.receiver.id, self.amount, message=self.message_text)
+
         except EcoError as exc:
             await self._finish(interaction, error_container(str(exc)))
             return
+        
         except Exception:
             log.exception("[ECO_PAY] Don échoué (guild=%s, de=%s, à=%s)", self.guild.id, self.sender.id, self.receiver.id)
             await self._finish(interaction, error_container("Impossible d'effectuer le **don**. Réessaie plus tard."))
@@ -137,7 +151,6 @@ class EcoPayConfirmView(BaseLayoutView):
         done = self._success_view(result, cfg, dm_failed=False)
         await self._finish(interaction, done)
 
-        # MP au receveur (après la réponse : ne bloque pas l'interaction).
         dm_ok = True
         try:
             await self.receiver.send(
@@ -165,6 +178,10 @@ class EcoPayConfirmView(BaseLayoutView):
         )
         if dm_failed:
             text += f"\n-# ⚠️ Je n'ai pas pu prévenir {self.receiver.mention} en MP (MP fermés)."
+
         container.add_item(TextDisplay(text))
+        container.add_item(Separator())
+
+        container.add_item(TextDisplay("GuideOn Studio"))
         view.add_item(container)
         return view
