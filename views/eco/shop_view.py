@@ -1,29 +1,5 @@
 """
-views/eco/shop_view.py — Interface de la boutique (/eco shop).
-
-Tout est privé (message éphémère, visible uniquement par le membre) et se
-passe dans un seul message qui change de page :
-
-  Catalogue  : titre / description générale + stats (nombre d'articles,
-               le plus vendu, ton solde) / menu des articles / pied.
-  Fiche      : un article (effet, description, prix, conditions, solde
-               avant → après, ce qui empêche l'achat le cas échéant) avec
-               « Acheter » et « Retour ».
-  Résultat   : achat effectué (ou refus / remboursement) avec « Retour à
-               la boutique ».
-
-Personnalisation (/eco config_shop, 2026-12) : titre, description, couleur
-de la barre et image (Gold+) du catalogue ; texte GuideOn par défaut.
-L'image est recadrée en bannière 3:1 par le bot (utils/image_banner.py) et
-envoyée en pièce jointe avec le message : une image très haute n'écrase plus
-l'interface. Si le recadrage échoue, l'image d'origine est affichée. La
-couleur s'applique à toutes les pages de la boutique.
-
-Une seule vue (EcoShopView) reconstruit ses composants à chaque page : pas
-d'ancien écran qui expirerait par-dessus le nouveau. L'achat réel est fait
-par eco_shop_manager.purchase(), qui refait toutes les vérifications ; le
-rôle est donné ensuite et l'achat est remboursé automatiquement si Discord
-refuse.
+views/eco/shop_view.py — Interface de la boutique /eco shop.
 """
 
 from __future__ import annotations
@@ -186,7 +162,7 @@ def shop_image(cfg: dict, guild_id: int) -> Optional[str]:
 
 
 # ============================================================
-# 🛒 Vue de la boutique (privée)
+# 🛒 Interface de la boutique
 # ============================================================
 
 BANNER_STEM = "boutique"
@@ -212,8 +188,6 @@ class EcoShopView(BaseLayoutView):
         self.best: Optional[tuple[dict, int]] = None
         self.item: Optional[dict] = None
         self._buying = False
-        # Bannière recadrée (octets, extension), envoyée en pièce jointe avec le
-        # 1er message ; les pages suivantes y font référence (attachment://).
         self.banner: Optional[tuple[bytes, str]] = None
 
     # ---------- données ----------
@@ -254,11 +228,12 @@ class EcoShopView(BaseLayoutView):
             media = f"attachment://{BANNER_STEM}.{self.banner[1]}" if self.banner else image
             c.add_item(MediaGallery(MediaGalleryItem(media=media)))
 
-        stats = [f"🛒 **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente."]
+        c.add_item(Separator())
+        stats = [f"`🛒` **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente."]
         if self.best:
             item, sales = self.best
-            stats.append(f"🔥 Le plus vendu : {item_title(item)}.")
-        stats.append(f"💰 Ton solde : **{money(self.balance, cfg)}**.")
+            stats.append(f"`🔥` Le plus vendu : {item_title(item)}.")
+        stats.append(f"`💰` Ton solde : **{money(self.balance, cfg)}**.")
         
         c.add_item(TextDisplay(
             shop_description(cfg) + "\n\n" + "\n".join(f"➥ {line}" for line in stats)

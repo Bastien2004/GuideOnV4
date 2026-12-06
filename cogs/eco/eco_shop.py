@@ -34,7 +34,7 @@ async def eco_shop(interaction: discord.Interaction) -> None:
     if not await verifier_ban_utilisateur(interaction):
         return
 
-    # 🕒 Defer (privé : la boutique ne s'affiche que pour ce membre).
+    # 🕒 Defer.
     try:
         await interaction.response.defer(ephemeral=True)
     except (discord.NotFound, discord.HTTPException):
@@ -51,16 +51,16 @@ async def eco_shop(interaction: discord.Interaction) -> None:
         view = await build_shop_view(interaction.guild, interaction.user)
         if view is None:
             await interaction.followup.send(
-                view=info_container("La **boutique** est vide pour l'instant.\n-# ➥ Les administrateurs l'alimentent avec /eco articles."),
-                ephemeral=True,
-            )
+                view=info_container("Il n'y a __aucun article__ dans la **boutique**."), ephemeral=True)
             return
+        
         view.message = await interaction.followup.send(
             view=view, files=view.files(), ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none()
         )
+
     except Exception:
         log.exception("[ECO_SHOP] Affichage de la boutique échoué (guild=%s)", interaction.guild.id)
-        await interaction.followup.send(view=error_container("Impossible d'afficher la **boutique**."), ephemeral=True)
+        await interaction.followup.send(view=error_container("Impossible d'ouvrir la **boutique**."), ephemeral=True)
 
 
 # ============================================================
