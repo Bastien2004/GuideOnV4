@@ -28,6 +28,7 @@ from utils.managers.eco_shop_manager import (
 
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import boost_label, item_conditions, item_effect, item_title, safe_text
+from utils.text_wrap import wrap_text
 from views.eco.eco_style import ECO_COLOR, eco_container
 
 log = logging.getLogger(__name__)
@@ -258,21 +259,26 @@ class EcoShopView(BaseLayoutView):
         c = self._frame(f"# {item_title(item)}")
 
         if item.get("description"):
-            c.add_item(TextDisplay(safe_text(item["description"])))
+            # ➤ + retour à la ligne automatique tous les 60 caractères (sans couper les mots).
+            c.add_item(TextDisplay(f"➤ {safe_text(wrap_text(item['description']))}"))
 
-        c.add_item(TextDisplay(item_effect(item, self.guild)))    
-        lines = [f"`💰` **Prix** : {money(item['price'], cfg)}"]
+        # Type / Prix / Stock : un seul bloc, une ligne chacun, sans espace entre eux.
+        lines = [
+            item_effect(item, self.guild),
+            f"`💰` **Prix** : {money(item['price'], cfg)}",
+        ]
         cond = item_conditions(item)
         if cond:
-            lines.append("`📋` " + "(".join(cond) + ")")
+            extra = f" ({' · '.join(cond[1:])})" if len(cond) > 1 else ""
+            lines.append(f"`📋` {cond[0]}{extra}")
 
         if problem is None:
             note = _boost_note(item, self.last_daily_at)
             if note:
                 lines.append(note)
         else:
-            lines.append(f"\n{EMOJI_ERREUR} {problem}")
-        c.add_item(TextDisplay("".join(lines)))
+            lines.append(f"{EMOJI_ERREUR} {problem}")
+        c.add_item(TextDisplay("\n".join(lines)))
         c.add_item(Separator())
 
         buy = Button(label="Acheter", style=ButtonStyle.success, emoji=EMOJI_VALIDER, disabled=problem is not None)
