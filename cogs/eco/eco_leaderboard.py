@@ -38,15 +38,15 @@ async def eco_leaderboard(interaction: discord.Interaction) -> None:
     if not await verifier_ban_utilisateur(interaction):
         return
 
-    # 🔒 Désactivable par serveur depuis /eco config (réponse visible uniquement par l'auteur).
+    # 🔒 Désactivable par serveur.
     try:
         config = await load_eco_config(interaction.guild.id)
+
     except Exception:
         log.exception("[ECO_LEADERBOARD] Lecture de la config échouée (guild=%s)", interaction.guild.id)
-        await interaction.response.send_message(
-            view=error_container("Impossible d'afficher le **classement** économie."), ephemeral=True
-        )
+        await interaction.response.send_message(view=error_container("Impossible d'afficher le **classement** d'économie."), ephemeral=True)
         return
+    
     if not config.get("leaderboard_enabled", True):
         await interaction.response.send_message(
             view=info_container("Le **classement** économie est **masqué** par les __administrateurs__."),
@@ -54,7 +54,7 @@ async def eco_leaderboard(interaction: discord.Interaction) -> None:
         )
         return
 
-    # 🕒 Defer (public : tout le salon voit le classement).
+    # 🕒 Defer.
     try:
         await interaction.response.defer()
     except (discord.NotFound, discord.HTTPException):
@@ -68,10 +68,10 @@ async def eco_leaderboard(interaction: discord.Interaction) -> None:
     await tracker_commande(interaction, "eco_leaderboard")
 
     try:
-        # 🚪 Rattrape les départs manqués (sans effet si la liste des membres est incomplète).
+        # 🚪 Rattrape les départs manqués.
         await reconcile_departures(interaction.guild)
 
-        # 🧩 Classement trié en base (membres avec un solde > 0 uniquement).
+        # 🧩 Classement trié en base.
         entries = await get_leaderboard(interaction.guild.id, limit=LEADERBOARD_MAX, offset=0)
 
         if not entries:
@@ -79,7 +79,6 @@ async def eco_leaderboard(interaction: discord.Interaction) -> None:
             return
 
         view = EcoLeaderboardView(entries, guild=interaction.guild, owner_id=interaction.user.id, per_page=10, cfg=config)
-        # Message public : les mentions s'affichent mais ne notifient personne.
         await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:
