@@ -25,6 +25,20 @@ FALLBACK_INVITER_TEXT = "un lien inconnu (invitation vanity/externe)"
 # son tour. Les variables inconnues sont laissées telles quelles.
 _VAR_RE = re.compile(r"\{(\w+)\}")
 
+# Variables de l'annonce "qui a invité qui" : (variable, description).
+# Source unique : affichées par le bouton « Liste variables » de /invite config.
+ANNOUNCE_VARIABLES = [
+    ("{mention}", "Mention du membre qui a rejoint (@membre)."),
+    ("{user}", "Nom affiché du membre (comme {display_name})."),
+    ("{display_name}", "Nom d'affichage du membre."),
+    ("{id}", "ID Discord du membre."),
+    ("{account_age}", "Ancienneté du compte Discord du membre (ex : « il y a 3 ans »)."),
+    ("{inviter}", "Mention de la personne qui a invité (ou « un lien inconnu »)."),
+    ("{nombre_invite}", "Nombre total d'invitations de l'inviteur, ce membre compris."),
+    ("{server}", "Nom du serveur."),
+    ("{member_count}", "Nombre de membres du serveur."),
+]
+
 
 def _safe(text: str) -> str:
     """Neutralise mentions (@everyone, <@id>, <@&id>...) et mise en forme
@@ -51,6 +65,9 @@ def render_announce_template(
     on_member_join), jamais recalculé ici. Vaut 0 quand il n'y a pas
     d'inviteur identifié (inviter_id is None — vanity/externe/ambigu).
 
+    2026-12-06 (Paul) : {account_age} — ancienneté du compte Discord du
+    membre qui a rejoint, en horodatage relatif Discord (<t:…:R>).
+
     2026-12-01 (audit n°7) : remplacement en une seule passe, et pseudo /
     nom du serveur échappés (aucune mention ni mise en forme injectable via
     un pseudo). Les seules mentions volontaires sont {mention} et {inviter},
@@ -69,6 +86,9 @@ def render_announce_template(
         "member_count": str(guild.member_count or 0),
         "inviter": inviter_text,
         "nombre_invite": str(inviter_total),
+        # Ancienneté du compte : horodatage Discord relatif (« il y a 3 ans »,
+        # dans la langue de chaque lecteur, toujours à jour).
+        "account_age": f"<t:{int(member.created_at.timestamp())}:R>",
     }
 
     def _sub(match: re.Match) -> str:

@@ -52,7 +52,7 @@ from utils.ticket_limits import (
 )
 from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
-from views.ticket.panel_public_view import send_or_edit_panel
+from views.ticket.panel_public_view import PanelPublicView
 from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
@@ -679,16 +679,23 @@ async def _finalize_panel(interaction: discord.Interaction, guild: discord.Guild
             view=error_container("Salon d'envoi invalide."), ephemeral=True
         )
 
-    view_kwargs = dict(
+    panel_view = PanelPublicView(
         panel_id=panel_id, guild_id=guild_id,
         title=ctx["title"], message=ctx["panel_message"],
         emoji=ctx.get("panel_emoji"),
         image_url=ctx.get("panel_image_url"),
     )
 
-    # Poste ou édite le message public (image recadrée en bandeau 8:1, en pièce jointe)
+    # Poste ou édite le message public
     try:
-        msg, panel_view = await send_or_edit_panel(channel, view_kwargs, ctx.get("message_id"))
+        if ctx.get("message_id"):
+            try:
+                msg = await channel.fetch_message(ctx["message_id"])
+                await msg.edit(view=panel_view)
+            except discord.HTTPException:
+                msg = await channel.send(view=panel_view)
+        else:
+            msg = await channel.send(view=panel_view)
     except discord.HTTPException as e:
         return await interaction.followup.send(
             view=error_container(f"Erreur Discord : {e}"), ephemeral=True

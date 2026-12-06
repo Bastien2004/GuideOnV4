@@ -165,18 +165,8 @@ def shop_image(cfg: dict, guild_id: int) -> Optional[str]:
 # 🛒 Interface de la boutique
 # ============================================================
 
-BANNER_STEM = "boutique"
-
-
 class EcoShopView(BaseLayoutView):
     """Interface de la boutique du serveur."""
-
-    def files(self) -> list[discord.File]:
-        """Pièces jointes du 1er envoi (bannière recadrée), [] sinon."""
-        if not self.banner:
-            return []
-        from utils.image_banner import banner_file
-        return [banner_file(self.banner, BANNER_STEM)]
 
     def __init__(self, *, guild: discord.Guild, member: discord.abc.User):
         super().__init__(owner_id=member.id, timeout=SHOP_TIMEOUT)
@@ -188,7 +178,6 @@ class EcoShopView(BaseLayoutView):
         self.best: Optional[tuple[dict, int]] = None
         self.item: Optional[dict] = None
         self._buying = False
-        self.banner: Optional[tuple[bytes, str]] = None
 
     # ---------- données ----------
 
@@ -225,10 +214,9 @@ class EcoShopView(BaseLayoutView):
         c = self._frame(f"# {EMOJI_SHOP} {shop_title(cfg)}")
         image = shop_image(cfg, self.guild.id)
         if image:
-            media = f"attachment://{BANNER_STEM}.{self.banner[1]}" if self.banner else image
-            c.add_item(MediaGallery(MediaGalleryItem(media=media)))
+            c.add_item(MediaGallery(MediaGalleryItem(media=image)))
+            c.add_item(Separator())  # sans image : le séparateur sous le titre suffit (pas de double séparateur)
 
-        c.add_item(Separator())
         stats = [f"`🛒` **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente."]
         if self.best:
             item, sales = self.best
@@ -392,17 +380,10 @@ class EcoShopView(BaseLayoutView):
 
 
 async def build_shop_view(guild: discord.Guild, member: discord.abc.User) -> Optional[EcoShopView]:
-    """Boutique privée de ce membre, ou None si aucun article n'est en vente.
-
-    À envoyer AVEC ses pièces jointes : `files=view.files()` (bannière recadrée).
-    """
+    """Boutique privée de ce membre, ou None si aucun article n'est en vente."""
     view = EcoShopView(guild=guild, member=member)
     await view.load()
     if not view.items:
         return None
-    image = shop_image(view.cfg, guild.id)
-    if image:
-        from utils.image_banner import banner_from_url
-        view.banner = await banner_from_url(image)
     view.show_catalogue()
     return view

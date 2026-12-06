@@ -87,29 +87,12 @@ def resolve_image_url(guild_id: int, custom_url: str | None) -> str | None:
     return None
 
 
-BANNER_STEM = "bienvenue"
-
-
-async def custom_banner(custom_image_url: str | None, *, can_attach: bool = True):
-    """Image personnalisée recadrée en bandeau 8:1 (cf. utils/image_banner.py).
-
-    None sans image, sans la permission « Joindre des fichiers », ou si le
-    recadrage échoue : l'image d'origine est alors affichée depuis son lien.
-    """
-    if not custom_image_url or not can_attach:
-        return None
-    from utils.image_banner import banner_from_url
-    return await banner_from_url(custom_image_url)
-
-
 def build_bienvenue_embed(rendered: str, *, kind: str, custom_image_url: str | None = None,
-                          default_image: bool = True, banner=None) -> tuple[discord.Embed, discord.File | None]:
+                          default_image: bool = True) -> tuple[discord.Embed, discord.File | None]:
     """Construit la version embed d'arrivée/départ.
 
     default_image=False : pas d'image par défaut (le bot n'a pas la permission
     « Joindre des fichiers » dans le salon).
-    banner : image personnalisée déjà recadrée (cf. custom_banner) ; envoyée en
-    pièce jointe à la place du lien.
     """
 
     title = "👋 Bienvenue" if kind == "arrivee" else "👋 Au revoir"
@@ -118,11 +101,7 @@ def build_bienvenue_embed(rendered: str, *, kind: str, custom_image_url: str | N
     embed.set_footer(text="GuideOn Studio")
 
     file: discord.File | None = None
-    if custom_image_url and banner is not None:
-        from utils.image_banner import banner_file
-        file = banner_file(banner, BANNER_STEM)
-        embed.set_image(url=f"attachment://{file.filename}")
-    elif custom_image_url:
+    if custom_image_url:
         embed.set_image(url=custom_image_url)
     elif default_image and os.path.exists(WELCOME_IMAGE_PATH):
         file = discord.File(WELCOME_IMAGE_PATH, filename=WELCOME_IMAGE_FILENAME)

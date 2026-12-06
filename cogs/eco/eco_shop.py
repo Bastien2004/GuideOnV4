@@ -55,7 +55,7 @@ async def eco_shop(interaction: discord.Interaction) -> None:
             return
         
         view.message = await interaction.followup.send(
-            view=view, files=view.files(), ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none()
+            view=view, ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none()
         )
 
     except Exception:

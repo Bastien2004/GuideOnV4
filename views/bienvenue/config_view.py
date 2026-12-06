@@ -13,7 +13,6 @@ from discord.ui import ActionRow, Button, Container, Section, Separator, TextDis
 
 from utils.bienvenue_render import (
     build_bienvenue_embed,
-    custom_banner,
     build_bienvenue_view,
     is_valid_image_url,
     render_template,
@@ -466,14 +465,10 @@ class BienvenueView(BaseLayoutView):
                     view=build_bienvenue_view(rendered, kind=embed_kind), ephemeral=True,
                 )
             else:
-                # L'image personnalisée est téléchargée et recadrée : on répond d'abord (3 s max pour Discord).
-                await interaction.response.defer(ephemeral=True, thinking=True)
                 resolved_image = resolve_image_url(self.guild.id, image_url)
-                banner = await custom_banner(resolved_image)
-                embed, file = build_bienvenue_embed(rendered, kind=embed_kind, custom_image_url=resolved_image,
-                                                    banner=banner)
+                embed, file = build_bienvenue_embed(rendered, kind=embed_kind, custom_image_url=resolved_image)
                 kwargs = {"embed": embed, "ephemeral": True}
                 if file is not None:
                     kwargs["file"] = file
-                await interaction.followup.send(**kwargs)
+                await interaction.response.send_message(**kwargs)
         return cb

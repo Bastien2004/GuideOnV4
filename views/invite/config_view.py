@@ -15,6 +15,7 @@ from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 from utils.container_universel import error_container, success_container
 from utils.perm_admin import is_admin
 from utils.db.models.invite import DEFAULT_ANNOUNCE_MESSAGE
+from utils.invite_render import ANNOUNCE_VARIABLES
 from utils.invite_rewards import reward_role_problem, revoke_reward_role_from_all
 from utils.managers.invite_manager import (
     count_ranked,
@@ -168,9 +169,15 @@ async def create_invite_view(guild_id: int, bot, author_id: Optional[int] = None
     container.add_item(Section(
         TextDisplay(
             "**✏️ Message d'annonce**\n"
-            "-# Variables : {mention} {user} {display_name} {id} {inviter} {nombre_invite} {server} {member_count}"
+            "-# Texte posté à l'arrivée d'un membre, personnalisable avec des variables."
         ),
         accessory=btn_announce_msg,
+    ))
+    vars_btn = Button(label="Liste variables", style=ButtonStyle.secondary, emoji="<:info:1495443961144152094>")
+    vars_btn.callback = _cb_show_variables(author_id)
+    container.add_item(Section(
+        TextDisplay("**📌 Variables**\n-# Les variables utilisables dans le message d'annonce."),
+        accessory=vars_btn,
     ))
     container.add_item(Separator())
 
@@ -406,7 +413,7 @@ def _cb_edit_announce_message(guild_id, bot, author_id):
             # {server} et {member_count} restent utilisables, juste plus
             # listés ici (2026-10-05 : {nombre_invite} ajouté à la place
             # de {server} pour rester sous les 45 caractères).
-            label="Vars: {mention} {inviter} {nombre_invite}",
+            label="Message (voir « Liste variables »)",
             placeholder=DEFAULT_ANNOUNCE_MESSAGE,
             default=current,
             min_length=1,
@@ -415,6 +422,28 @@ def _cb_edit_announce_message(guild_id, bot, author_id):
             on_submit=on_submit,
         )
         await interaction.response.send_modal(modal)
+    return cb
+
+
+def build_variables_view(author_id: Optional[int]) -> BaseLayoutView:
+    """Liste des variables du message d'annonce (message privé)."""
+    view = BaseLayoutView(owner_id=author_id, timeout=120)
+    c = system_container("invite")
+    c.add_item(TextDisplay("# 📌 Variables disponibles"))
+    c.add_item(Separator())
+    c.add_item(TextDisplay("\n".join(f"`{var}` — {desc}" for var, desc in ANNOUNCE_VARIABLES)))
+    c.add_item(Separator())
+    c.add_item(TextDisplay("-# Exemple : {mention} a été invité par {inviter} ({nombre_invite} invitations) · compte créé {account_age}"))
+    c.add_item(Separator())
+    c.add_item(TextDisplay("-# GuideOn Studio"))
+    view.add_item(c)
+    return view
+
+
+def _cb_show_variables(author_id):
+    """Affiche la liste des variables (lecture seule : aucun droit admin requis au-delà de l'accès au menu)."""
+    async def cb(interaction: Interaction):
+        await interaction.response.send_message(view=build_variables_view(author_id), ephemeral=True)
     return cb
 
 
