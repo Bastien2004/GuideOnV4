@@ -54,6 +54,7 @@ from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
 from views.ticket.panel_public_view import PanelPublicView
 from utils.system_colors import system_container
+from utils.bienvenue_render import IMAGE_URL_HELP, image_url_error, is_discord_message_link
 
 log = logging.getLogger(__name__)
 
@@ -169,6 +170,8 @@ def _parse_panel_image_url(value: str) -> str | None:
     if not value or " " in value or len(value) > PANEL_IMAGE_URL_MAX_LENGTH:
         return None
     if not value.lower().startswith("https://"):
+        return None
+    if is_discord_message_link(value):  # lien d'un message, pas de l'image
         return None
     return value
 
@@ -617,11 +620,12 @@ class PanelImageModal(Modal):
         else:
             parsed = _parse_panel_image_url(val)
             if parsed is None:
+                err = image_url_error(val) if is_discord_message_link(val) else (
+                    "URL invalide. Utilisez un lien **https://** direct vers une image "
+                    "(sans espace).\n" + IMAGE_URL_HELP
+                )
                 return await interaction.response.send_message(
-                    view=error_container(
-                        "URL invalide. Utilisez un lien **https://** direct vers une image "
-                        "(sans espace)."
-                    ),
+                    view=error_container(err),
                     ephemeral=True,
                 )
             self.ctx["panel_image_url"] = parsed

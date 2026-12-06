@@ -14,7 +14,7 @@ from discord.ui import ActionRow, Button, Container, Section, Separator, TextDis
 from utils.bienvenue_render import (
     build_bienvenue_embed,
     build_bienvenue_view,
-    is_valid_image_url,
+    image_url_error,
     render_template,
     resolve_image_url,
 )
@@ -370,11 +370,9 @@ class BienvenueView(BaseLayoutView):
 
             async def on_submit(inter: Interaction, value: str):
                 value = value.strip()
-                if value and not is_valid_image_url(value):
-                    await send_ephemeral(inter, error_container(
-                        "URL d'image invalide.\n"
-                        "-# Formats acceptés : .png .jpg .gif .webp, ou un lien Discord/Imgur."
-                    ))
+                err = image_url_error(value) if value else None
+                if err:
+                    await send_ephemeral(inter, error_container(err))
                     return
                 await save_bienvenue_config(self.guild.id, {f"{kind}_image_url": value or None})
                 await self._rerender(inter, page=kind)

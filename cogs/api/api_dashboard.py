@@ -163,6 +163,10 @@ class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+_MSG_LINK_ERR = ("Ce lien pointe vers un message Discord, pas vers l'image : "
+                 "clic droit sur l'image → Copier le lien (ou utilisez un lien Imgur).")
+
+
 def _fail(status: int, message: str) -> "HTTPException":
     return HTTPException(status_code=status, detail=message)
 
@@ -542,7 +546,7 @@ async def bienvenue_get(ctx: GuildCtx = Depends(guild_access("config_bienvenue")
 @router.put("/guilds/{guild_id}/bienvenue")
 @_on_bot_loop
 async def bienvenue_update(payload: BienvenueUpdate, ctx: GuildCtx = Depends(guild_access("config_bienvenue"))):
-    from utils.bienvenue_render import is_valid_image_url
+    from utils.bienvenue_render import is_discord_message_link, is_valid_image_url
 
     data = _changes(payload)
 
@@ -558,6 +562,8 @@ async def bienvenue_update(payload: BienvenueUpdate, ctx: GuildCtx = Depends(gui
             url = (data[key] or "").strip()
             if url:
                 _require_gold(ctx, "L'image personnalisée")
+                if is_discord_message_link(url):
+                    raise _fail(422, _MSG_LINK_ERR)
                 if not is_valid_image_url(url):
                     raise _fail(422, "URL d'image invalide (formats .png .jpg .gif .webp, ou lien Discord/Imgur).")
             data[key] = url or None
@@ -722,7 +728,9 @@ async def eco_update(payload: EcoUpdate, ctx: GuildCtx = Depends(guild_access("e
             raise _fail(422, str(exc).replace("`", ""))
     if data.get("shop_image_url"):
         _require_gold(ctx, "L'image de la boutique")
-        from utils.bienvenue_render import is_valid_image_url
+        from utils.bienvenue_render import is_discord_message_link, is_valid_image_url
+        if is_discord_message_link(data["shop_image_url"]):
+            raise _fail(422, "shop_image_url : " + _MSG_LINK_ERR)
         if not is_valid_image_url(data["shop_image_url"].strip()):
             raise _fail(422, "shop_image_url : lien https vers une image (Discord, Imgur, .png, .jpg, .jpeg, .gif, .webp).")
         data["shop_image_url"] = data["shop_image_url"].strip()
@@ -1603,6 +1611,7 @@ _REQUIRED_PANEL_FIELDS = ("title", "panel_message", "channel_id", "ticket_catego
 def _validate_panel_fields(ctx: GuildCtx, data: dict, existing: dict | None) -> dict:
     """Valide les champs reçus (mêmes règles que views/ticket/panel_setup_view)."""
     from views.ticket.panel_setup_view import _parse_panel_emoji, _parse_panel_image_url
+    from utils.bienvenue_render import is_discord_message_link
 
     out = dict(data)
 
@@ -1640,6 +1649,8 @@ def _validate_panel_fields(ctx: GuildCtx, data: dict, existing: dict | None) -> 
         value = (out["panel_image_url"] or "").strip()
         if value:
             parsed = _parse_panel_image_url(value)
+            if parsed is None and is_discord_message_link(value):
+                raise _fail(422, _MSG_LINK_ERR)
             if parsed is None:
                 raise _fail(422, "URL d'image invalide (https:// uniquement, sans espace).")
             if parsed != (existing or {}).get("panel_image_url"):

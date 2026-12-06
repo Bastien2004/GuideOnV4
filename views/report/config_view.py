@@ -14,7 +14,6 @@ timeout de 300s (le draft expire de toute façon en 30 min côté manager).
 from __future__ import annotations
 
 import logging
-import re
 from typing import Optional
 
 import discord
@@ -30,6 +29,7 @@ from utils.managers.bug_report_manager import (
     get_draft,
 )
 from utils.system_colors import system_container
+from utils.bienvenue_render import image_url_error
 
 log = logging.getLogger(__name__)
 
@@ -40,22 +40,6 @@ IMPORTANCE_OPTIONS = [
     ("important", "🟠", "Gêne réellement l'utilisation"),
     ("critique", "🔴", "Empêche d'utiliser une fonctionnalité"),
 ]
-
-# Validation simple d'URL d'image (http/https + extension image courante,
-# ou domaines CDN Discord/Imgur).
-_IMG_RE = re.compile(
-    r"^https?://.+\.(png|jpe?g|gif|webp)(\?.*)?$", re.IGNORECASE
-)
-_CDN_HOSTS = ("cdn.discordapp.com", "media.discordapp.net", "imgur.com", "i.imgur.com")
-
-
-def _is_valid_image_url(url: str) -> bool:
-    if not url:
-        return False
-    if _IMG_RE.match(url):
-        return True
-    return url.startswith("https://") and any(h in url for h in _CDN_HOSTS)
-
 
 # ============================================================
 # 🏠 HOME
@@ -143,12 +127,10 @@ class AttachmentModal(Modal, title="🖼️ Capture d'écran (URL)"):
     async def on_submit(self, it: Interaction):
         draft = get_draft(self.user_id)
         url = self.url_input.value.strip()
-        if url and not _is_valid_image_url(url):
+        err = image_url_error(url) if url else None
+        if err:
             return await it.response.send_message(
-                view=error_container(
-                    "URL d'image invalide.\n"
-                    "-# Formats acceptés : .png .jpg .gif .webp, ou un lien Discord/Imgur."
-                ),
+                view=error_container(err),
                 ephemeral=True,
             )
         draft.attachment_url = url or None

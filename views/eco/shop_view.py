@@ -215,7 +215,7 @@ class EcoShopView(BaseLayoutView):
         image = shop_image(cfg, self.guild.id)
         if image:
             c.add_item(MediaGallery(MediaGalleryItem(media=image)))
-            c.add_item(Separator())  # sans image : le séparateur sous le titre suffit (pas de double séparateur)
+            c.add_item(Separator())
 
         stats = [f"`🛒` **{len(self.items)}** article{'s' if len(self.items) > 1 else ''} en vente."]
         if self.best:

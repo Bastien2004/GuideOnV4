@@ -46,6 +46,46 @@ def is_valid_image_url(url: str) -> bool:
     return parsed.path.lower().endswith(_IMG_EXT)
 
 
+_DISCORD_WEB_HOSTS = ("discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com")
+
+IMAGE_URL_HELP = (
+    "-# Sur Discord : ouvrez l'image, **clic droit → Copier le lien** "
+    "(sur mobile : appui long → Copier le lien du média).\n"
+    "-# Conseil : un lien Imgur (`https://i.imgur.com/...`) n'expire jamais, "
+    "contrairement aux liens de pièces jointes Discord."
+)
+
+
+def is_discord_message_link(url: str) -> bool:
+    """Lien vers un MESSAGE Discord (discord.com/channels/...), pas vers l'image."""
+    try:
+        parsed = urlparse((url or "").strip())
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return host in _DISCORD_WEB_HOSTS and parsed.path.startswith("/channels/")
+
+
+def image_url_error(url: str) -> str | None:
+    """None si l'URL d'image est valide, sinon un message d'erreur clair
+    (français, markdown Discord) qui explique QUOI corriger."""
+    url = (url or "").strip()
+    if is_valid_image_url(url):
+        return None
+    if not url:
+        return "Lien **vide** : collez le lien d'une image."
+    if is_discord_message_link(url):
+        return ("Ce lien pointe vers un **message** Discord, pas vers l'image.\n"
+                + IMAGE_URL_HELP)
+    if any(c.isspace() for c in url):
+        return "Le lien contient des **espaces** : collez uniquement le lien de l'image."
+    if url.lower().startswith("http://"):
+        return "Le lien doit commencer par **https://** (et non http://)."
+    return ("Lien **invalide** : il faut un lien **https** vers une image "
+            "(Discord, Imgur, ou qui finit par .png, .jpg, .jpeg, .gif, .webp).\n"
+            + IMAGE_URL_HELP)
+
+
 def _safe(text: str) -> str:
     """Texte venant d'un membre (pseudo) ou du serveur : markdown et mentions neutralisés."""
     return discord.utils.escape_mentions(discord.utils.escape_markdown(text or ""))

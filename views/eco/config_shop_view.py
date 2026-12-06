@@ -24,7 +24,7 @@ from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.boutique.gold_manager import is_gold, send_gold_error
-from utils.bienvenue_render import is_valid_image_url
+from utils.bienvenue_render import image_url_error
 from utils.container_universel import error_container
 from utils.managers.eco_log_manager import log_shop_change
 from utils.managers.eco_manager import load_eco_config, save_eco_config
@@ -305,11 +305,9 @@ def _cb_edit_image(guild_id: int, author_id):
                 await send_gold_error(inter)
                 return
             url = (raw or "").strip()
-            if not is_valid_image_url(url):
-                await inter.response.send_message(view=error_container(
-                    "Lien **invalide** : il faut un lien **https** vers une image "
-                    "(Discord, Imgur, ou qui finit par .png, .jpg, .jpeg, .gif, .webp)."
-                ), ephemeral=True)
+            err = image_url_error(url)
+            if err:
+                await inter.response.send_message(view=error_container(err), ephemeral=True)
                 return
             await save_eco_config(guild_id, {"shop_image_url": url})
             await _rerender(inter, guild_id, author_id)
