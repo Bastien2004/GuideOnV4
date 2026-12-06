@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Separator, TextDisplay
 
 from utils.health import HealthData, gather_health_data, status_emoji
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 EMOJI_REFRESH = "🔄"
 _PODIUM_MEDALS = ("🥇", "🥈", "🥉")
@@ -54,7 +55,7 @@ class HealthView(BaseLayoutView):
 
     def _build(self) -> None:
         data = self.data
-        container = Container()
+        container = system_container("dev")
 
         container.add_item(TextDisplay("# 🤖 GuideOn Health"))
         container.add_item(Separator())

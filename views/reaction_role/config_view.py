@@ -11,7 +11,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Modal, Section, Separator, TextDisplay, TextInput
+from discord.ui import ActionRow, Button, LayoutView, Modal, Section, Separator, TextDisplay, TextInput
 
 from utils.boutique.gold_manager import is_gold
 from utils.container_universel import error_container, success_container
@@ -27,6 +27,7 @@ from utils.managers.reaction_role_manager import (
 )
 
 from utils.settings import settings
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -196,7 +197,7 @@ def build_sent_message_view(text: str, guild: discord.Guild, couples: list[dict[
     """Interface publique envoyée dans le salon cible."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("config")
 
     container.add_item(TextDisplay("# 🎭 Rôles Réaction"))
     container.add_item(Separator())
@@ -259,7 +260,7 @@ async def create_reaction_role_view(guild_id: int, bot, page: str = "main", data
     limite_couples = obtenir_limite_couples(guild_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("config")
 
     if page == "main":
         await _build_main(container, guild_id, bot, is_gold_server, author_id)

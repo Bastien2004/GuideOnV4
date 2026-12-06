@@ -7,9 +7,10 @@ from __future__ import annotations
 from datetime import date
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.managers.birthday_manager import compute_age
+from utils.system_colors import system_container
 
 MONTHS_FR = {
     1: "janvier", 2: "février", 3: "mars", 4: "avril", 5: "mai", 6: "juin",
@@ -30,7 +31,7 @@ def build_next_view(next_date: date, users: list[dict], guild: discord.Guild, to
     """Construction de l'interface."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("birthday")
 
     container.add_item(TextDisplay("# 🎂 Prochain anniversaire"))
     container.add_item(Separator())

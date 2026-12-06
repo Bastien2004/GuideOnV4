@@ -7,11 +7,12 @@ utils/permissions_dev.py.
 from __future__ import annotations
 
 import discord
-from discord.ui import ActionRow, Button, Container, LayoutView, Modal, Section, Separator, TextDisplay, TextInput
+from discord.ui import ActionRow, Button, LayoutView, Modal, Section, Separator, TextDisplay, TextInput
 
 from utils.container_universel import error_container, success_container
 from utils.managers.permission_manager import PermissionRole, add_entry, list_all, remove_entry
 from utils.createur import is_creator
+from utils.system_colors import system_container
 
 VIEW_TIMEOUT = 300
 
@@ -24,7 +25,7 @@ async def create_permissions_view(bot, author_id: int) -> LayoutView:
     data = await list_all()
 
     view = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     container.add_item(TextDisplay("# <:erreur_cad:1495446243957018684> Gestion des permissions"))
     total = sum(len(v) for v in data.values())

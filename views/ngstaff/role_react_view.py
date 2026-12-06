@@ -11,7 +11,8 @@ import re
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 # Marqueur visuel placé devant chaque rôle de la liste descriptive.
 # Sans lui, deux entrées consécutives se confondent visuellement dès que
@@ -67,7 +68,7 @@ def build_role_react_view(entries: list[dict]) -> LayoutView:
     view = LayoutView(timeout=None)
 
     # ── Header ──────────────────────────────────────────────
-    c_header = Container()
+    c_header = system_container("ng")
     c_header.add_item(TextDisplay("# 🔔 Rôles de Notification"))
     c_header.add_item(Separator())
     c_header.add_item(TextDisplay(
@@ -78,14 +79,14 @@ def build_role_react_view(entries: list[dict]) -> LayoutView:
     view.add_item(c_header)
 
     if not entries:
-        c_empty = Container()
+        c_empty = system_container("ng")
         c_empty.add_item(TextDisplay("*Aucun rôle de notification configuré pour le moment.*"))
         c_empty.add_item(TextDisplay("-# GuideOn Studio"))
         view.add_item(c_empty)
         return view
 
     # ── Liste descriptive ────────────────────────────────────
-    c_list = Container()
+    c_list = system_container("ng")
     lines = []
     for e in entries:
         emoji = f"{e['emoji']} " if e.get("emoji") else ""
@@ -97,7 +98,7 @@ def build_role_react_view(entries: list[dict]) -> LayoutView:
     view.add_item(c_list)
 
     # ── Boutons (rangées de 5) ───────────────────────────────
-    c_btns = Container()
+    c_btns = system_container("ng")
     chunk_size = 5
     for i in range(0, len(entries), chunk_size):
         chunk = entries[i : i + chunk_size]

@@ -9,7 +9,8 @@ sans aucun composant interactif.
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 # ============================================================
 # 🧩 Construction de la vue
@@ -19,7 +20,7 @@ def build_invite_view(guild: discord.Guild, invite: discord.Invite, channel: dis
     """Construit la view d'invitation."""
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("dev")
 
     c.add_item(TextDisplay("# <:valider:1495444292867723284> Invitation créée"))
     c.add_item(Separator())

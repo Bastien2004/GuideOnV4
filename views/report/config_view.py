@@ -20,17 +20,7 @@ from typing import Optional
 import discord
 from discord import ButtonStyle, Interaction, SelectOption, MediaGalleryItem
 from discord.ui import (
-    ActionRow,
-    Button,
-    Container,
-    LayoutView,
-    MediaGallery,
-    Modal,
-    Section,
-    Select,
-    Separator,
-    TextDisplay,
-    TextInput,
+    ActionRow, Button, LayoutView, MediaGallery, Modal, Section, Select, Separator, TextDisplay, TextInput,
 )
 
 from utils.container_universel import error_container, success_container
@@ -39,6 +29,7 @@ from utils.managers.bug_report_manager import (
     create_report_from_draft,
     get_draft,
 )
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +63,7 @@ def _is_valid_image_url(url: str) -> bool:
 
 def home_view() -> LayoutView:
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("utils")
     c.add_item(TextDisplay("# ⚠️ Signaler un problème"))
     c.add_item(Separator())
     c.add_item(TextDisplay(
@@ -188,7 +179,7 @@ class ImportanceSelect(Select):
 def form_view(user_id: int) -> LayoutView:
     draft = get_draft(user_id)
     view = LayoutView(timeout=300)
-    c = Container()
+    c = system_container("utils")
 
     c.add_item(TextDisplay("# 📋 Nouveau report"))
     c.add_item(Separator())
@@ -285,7 +276,7 @@ def form_view(user_id: int) -> LayoutView:
 
 def success_view(reference: str) -> LayoutView:
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("utils")
     c.add_item(TextDisplay("# ✅ Report envoyé !"))
     c.add_item(Separator())
     c.add_item(TextDisplay(
@@ -316,7 +307,7 @@ def success_view(reference: str) -> LayoutView:
 
 def cancel_view() -> LayoutView:
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("utils")
     c.add_item(TextDisplay("# ✖️ Report annulé"))
     c.add_item(Separator())
     c.add_item(TextDisplay("Ton signalement a été annulé."))

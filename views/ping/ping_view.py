@@ -4,9 +4,10 @@ views/ping/ping_view.py — Vue de la commande /ping
 
 from __future__ import annotations
 
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.ping import get_latency_status
+from utils.system_colors import system_container
 
 # ============================================================
 # 🧩 Construction view CV2
@@ -17,7 +18,7 @@ def build_ping_view(latency_ms: int) -> LayoutView:
 
     emoji, status = get_latency_status(latency_ms)
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("utils")
 
     # Header
     container.add_item(TextDisplay("# <:notifier:1495444487206604833> Pong !"))

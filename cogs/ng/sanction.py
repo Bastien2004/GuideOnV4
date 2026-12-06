@@ -8,7 +8,7 @@ import os
 
 import discord
 from discord import app_commands, Interaction, MediaGalleryItem
-from discord.ui import LayoutView, Container, TextDisplay, Separator, MediaGallery
+from discord.ui import LayoutView, TextDisplay, Separator, MediaGallery
 from PIL import Image
 
 from utils.botbancmd import verifier_ban_utilisateur
@@ -19,6 +19,7 @@ from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 
 from utils.ng_server_choice import SERVER_CHOICES
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -56,7 +57,7 @@ def load_sanction_file(serveur: str) -> tuple[str, str]:
 def build_sanction_view(serveur: str, chemin: str, filename: str) -> tuple[LayoutView, discord.File]:
     """Construit la view et le fichier image."""
     view      = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("ng")
 
     container.add_item(TextDisplay(f"# <:sanctionner:1495444382587949086> Tableau des sanctions : {serveur.capitalize()}"))
     container.add_item(Separator())

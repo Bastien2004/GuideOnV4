@@ -7,7 +7,7 @@ import logging
 
 import discord
 from discord import app_commands, Interaction
-from discord.ui import LayoutView, Container, TextDisplay, Separator
+from discord.ui import LayoutView, TextDisplay, Separator
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
@@ -15,6 +15,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -100,7 +101,7 @@ def compute_conversion(quantite: int, type_conversion: str) -> tuple[str, str]:
 def build_convert_view(quantite: int, conversion_label: str, result: str) -> LayoutView:
     """Construit la view principale."""
     view = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("ng")
 
     container.add_item(TextDisplay("# 🧮 Conversion d'items"))
     container.add_item(Separator())

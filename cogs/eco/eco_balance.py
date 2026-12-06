@@ -38,12 +38,12 @@ async def eco_balance(interaction: discord.Interaction, membre: Optional[discord
 
     target = membre or interaction.user
 
-    # 🚫 Refus des bots (réponse visible uniquement par l'auteur).
+    # 🚫 Refus des bots.
     if target.bot:
         await interaction.response.send_message(view=error_container("Les **bots** n'ont pas de solde."), ephemeral=True)
         return
 
-    # 🕒 Defer (public : tout le salon voit le solde).
+    # 🕒 Defer.
     try:
         await interaction.response.defer()
     except (discord.NotFound, discord.HTTPException):
@@ -56,13 +56,13 @@ async def eco_balance(interaction: discord.Interaction, membre: Optional[discord
     # 📊 Tracking.
     await tracker_commande(interaction, "eco_balance")
 
-    # 🧩 Récup solde (+ rang si le classement est visible), puis affichage.
+    # 🧩 Récupération du solde.
     try:
         cfg = await load_eco_config(interaction.guild.id)
         balance = await get_balance(interaction.guild.id, target.id)
         rank = await get_rank(interaction.guild.id, target.id) if cfg["leaderboard_enabled"] else None
         view = build_balance_view(target, balance, cfg, rank)
-        # Message public : la mention s'affiche mais ne notifie personne.
+
         await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 
     except Exception:

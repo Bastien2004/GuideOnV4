@@ -7,13 +7,14 @@ from __future__ import annotations
 import logging
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.ng_rank_logic import apply_staff_roles, compute_nick_prefix
 from utils.db.models.staff_grades import GRADE_LABELS
 from utils.managers.ng_staff_manager import remove_staff_member, update_staff_member
 from utils.managers.ng_statut_manager import list_statut_defs, revoke_all_statuts, revoke_statut
 from utils.ng_server_display import get_server_display_name
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def build_derank_announcement(membre: discord.Member, role: str, old_grade: str 
     prefix = f"{emoji} " if emoji else ""
     ping = f"<@&{ping_role_id}> " if ping_role_id else ""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("ng")
 
     if role == "complet":
         label = GRADE_LABELS.get(old_grade, old_grade) if old_grade else "l'équipe"
@@ -92,7 +93,7 @@ def build_journaliste_derank_message(pseudo_jeu: str, role: str, old_grade: str 
     ping = f"<@&{journaliste_ping_id}> " if journaliste_ping_id else ""
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("ng")
     c.add_item(TextDisplay("# 📸 Affiche de derank"))
     c.add_item(Separator())
 

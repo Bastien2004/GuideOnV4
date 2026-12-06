@@ -17,13 +17,14 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, warning_container
 from utils.perm_admin import is_admin
 from utils.managers import mod_automod_nolink_manager as mgr
 from utils.settings import settings
 from views._components.channel_select import ChannelSelect
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ async def create_automod_nolink_view(guild_id: int, bot, author_id: Optional[int
     bypass_gif = cfg.get("bypass_gif", False)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     # Header
     container.add_item(TextDisplay("# <:protect_doc:1539608530850545735> Système NoLink"))
@@ -130,7 +131,7 @@ async def create_automod_nolink_whitelist_view(guild_id: int, bot, author_id: Op
     whitelist = await mgr.list_whitelist(guild_id)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     # Header
     container.add_item(TextDisplay("# 📋 Salons whitelistés"))
@@ -353,7 +354,7 @@ def _cb_clear_whitelist(guild_id, bot, author_id):
 
 def _build_clear_confirm(guild_id, bot, author_id, *, count: int) -> LayoutView:
     view = LayoutView(timeout=120)
-    c = Container()
+    c = system_container("mod")
     c.add_item(TextDisplay("# 🗑️ Vider la whitelist des salons ?"))
     c.add_item(Separator())
     c.add_item(TextDisplay(

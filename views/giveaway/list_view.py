@@ -10,7 +10,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Select, Separator, TextDisplay
 
 from utils.managers.giveaway_manager import (
     count_participants,
@@ -18,6 +18,7 @@ from utils.managers.giveaway_manager import (
     get_ended_giveaways,
     get_giveaway,
 )
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ class GiveawayListView(LayoutView):
         return True
 
     def _build(self):
-        container = Container()
+        container = system_container("giveaway")
 
         container.add_item(TextDisplay("# <:Stat:1547703142466982039> Historique des giveaways"))
         container.add_item(Separator())

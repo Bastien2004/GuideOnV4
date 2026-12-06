@@ -10,7 +10,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
 from utils.perm_admin import is_admin
@@ -28,6 +28,7 @@ from views._components.base_view import BaseLayoutView
 from views._components.select_page import SelectPageView
 from views._components.text_modal import TextModal
 from utils.settings import settings
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ async def create_invite_view(guild_id: int, bot, author_id: Optional[int] = None
     announce_channel_id = cfg.get("announce_channel_id")
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("invite")
 
     container.add_item(TextDisplay(f"# 📨 Configuration Invitations"))
     container.add_item(Separator())

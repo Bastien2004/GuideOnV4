@@ -8,7 +8,7 @@ import logging
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container, warning_container
 from utils.managers.mod_log_manager import log_channel_action
@@ -18,6 +18,7 @@ from utils.settings import settings
 from views._components.base_view import BaseLayoutView
 from views._components.channel_select import ChannelSelect
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class PurgeBuilderView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay("# <:supprimer:1495444051623809075> Purge de salon")) 
         container.add_item(Separator())
 

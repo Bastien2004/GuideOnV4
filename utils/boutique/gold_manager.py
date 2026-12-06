@@ -5,10 +5,11 @@ utils/boutique/gold_manager.py — Gestion système Gold+.
 from __future__ import annotations
 
 import discord
-from discord.ui import Button, Container, LayoutView, Section, Separator, TextDisplay
+from discord.ui import Button, LayoutView, Section, Separator, TextDisplay
 
 from utils.managers.boutique_manager import is_gold_id
 from utils.settings import settings
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -24,7 +25,7 @@ async def send_gold_error(interaction: discord.Interaction) -> None:
     """Message d'erreur Gold+ »."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("premium")
 
     container.add_item(TextDisplay("# ✨ Commande Premium — accès restreint"))
     container.add_item(TextDisplay("### 🔒 Fonctionnalité Gold+"))

@@ -10,11 +10,12 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
 from views._components.role_select import RoleSelect
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ def _make_result_view(action: str, role: discord.Role, results: dict) -> LayoutV
 
     action_label = "ajouté à" if action == "add" else "retiré de"
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("config")
     container.add_item(TextDisplay(
         f"# <:info:1495443961144152094> Opération terminée\n"
         f"-# Rôle {role.mention} {action_label} **{results['success']}** membre(s)"
@@ -193,7 +194,7 @@ def _guard(author_id: Optional[int]):
 
 async def create_role_all_view(guild: discord.Guild, bot, author_id: Optional[int] = None, page: str = "main", selected_role: Optional[discord.Role] = None, action: Optional[str] = None,) -> LayoutView:
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("config")
 
     if page == "main":
         _build_main(container, guild, bot, author_id, selected_role)

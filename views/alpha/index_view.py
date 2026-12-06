@@ -8,7 +8,8 @@ import os
 
 import discord
 from discord import MediaGalleryItem
-from discord.ui import Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Separator, TextDisplay
+from utils.system_colors import system_container
 
 # ============================================================
 # 📁 Fichiers attachés
@@ -41,14 +42,14 @@ def build_index_view(files: list[discord.File]) -> LayoutView:
     """Construction de la view."""
     view = LayoutView(timeout=None)
 
-    c1 = Container()
+    c1 = system_container("partner")
     c1.add_item(TextDisplay("# <:alpha:1496906799612428368> Index du Alpha"))
     c1.add_item(Separator())
     if _has(files, "alpha_affiche.webp"):
         c1.add_item(MediaGallery(MediaGalleryItem("attachment://alpha_affiche.webp")))
     view.add_item(c1)
 
-    c2 = Container()
+    c2 = system_container("partner")
     c2.add_item(TextDisplay("## 📖 __Règlement du Serveur__ :"))
     c2.add_item(Separator())
     c2.add_item(TextDisplay(
@@ -59,7 +60,7 @@ def build_index_view(files: list[discord.File]) -> LayoutView:
     c2.add_item(Separator())
     view.add_item(c2)
 
-    c3 = Container()
+    c3 = system_container("partner")
     c3.add_item(TextDisplay("## 🎥 __Plateforme de NationsGlory__ :"))
     c3.add_item(Separator())
     c3.add_item(TextDisplay(
@@ -77,7 +78,7 @@ def build_index_view(files: list[discord.File]) -> LayoutView:
     ))
     view.add_item(c3)
 
-    c4 = Container()
+    c4 = system_container("partner")
     c4.add_item(TextDisplay("## 🤝 __Recrutement du Alpha__ :"))
     c4.add_item(Separator())
     c4.add_item(TextDisplay(
@@ -92,7 +93,7 @@ def build_index_view(files: list[discord.File]) -> LayoutView:
     ))
     view.add_item(c4)
 
-    c5 = Container()
+    c5 = system_container("partner")
     c5.add_item(TextDisplay("## 🌐 __Nos Discords Communautaires__ :"))
     c5.add_item(Separator())
     c5.add_item(TextDisplay(
@@ -128,14 +129,14 @@ def build_index_view(files: list[discord.File]) -> LayoutView:
     ))
     view.add_item(c5)
 
-    c6 = Container()
+    c6 = system_container("partner")
     c6.add_item(TextDisplay("## ⚖️ __Tableau des Sanctions__ :"))
     c6.add_item(Separator())
     if _has(files, "tableau_sanction_alpha.webp"):
         c6.add_item(MediaGallery(MediaGalleryItem("attachment://tableau_sanction_alpha.webp")))
     view.add_item(c6)
 
-    c7 = Container()
+    c7 = system_container("partner")
     c7.add_item(TextDisplay("## 👥 __NPCs du Alpha__ :"))
     c7.add_item(Separator())
     if _has(files, "npc_alpha_all.webp"):

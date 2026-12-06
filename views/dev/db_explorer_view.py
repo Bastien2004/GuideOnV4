@@ -20,7 +20,7 @@ import math
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Modal, Select, Separator, TextDisplay, TextInput
+from discord.ui import ActionRow, Button, Modal, Select, Separator, TextDisplay, TextInput
 
 from utils.container_universel import error_container, send_ephemeral
 from utils.db.introspect import (
@@ -36,6 +36,7 @@ from utils.db.introspect import (
     list_table_names,
 )
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 TABLES_PER_PAGE = 25  # limite Discord pour les options d'un select
 MAX_COLUMNS_SHOWN_PER_ROW = 25  # garde-fou d'affichage pour les tables très larges
@@ -112,7 +113,7 @@ class DBTableListView(BaseLayoutView):
         start = self.page * TABLES_PER_PAGE
         current = names[start:start + TABLES_PER_PAGE]
 
-        c = Container()
+        c = system_container("dev")
         c.add_item(TextDisplay("# 🗄️ Explorateur BDD"))
         c.add_item(TextDisplay("-# Lecture seule — aucune écriture possible depuis cette interface."))
         c.add_item(Separator())
@@ -236,7 +237,7 @@ class DBTableDetailView(BaseLayoutView):
         self.clear_items()
         table = get_table(self.table_name)
 
-        c = Container()
+        c = system_container("dev")
         header = f"# 🗄️ `{self.table_name}`"
         if self.row_count is not None:
             header += f"\n-# {self.row_count} ligne(s) au total"

@@ -8,7 +8,7 @@ import logging
 
 import discord
 from discord import app_commands
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.track_commande import tracker_commande
@@ -18,6 +18,7 @@ from utils.perm_admin import check_admin
 from utils.error_handler import handle_app_command_error
 from utils.managers import ticket_manager as tm
 from utils.ticket_limits import DEFAULT_PANEL_EMOJI, MAX_PANELS_DISPLAY
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ async def ticket_panel_list(interaction: discord.Interaction) -> None:
 
     # 🧩 Construction de la view.
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("ticket")
 
     container.add_item(TextDisplay("# 📋 Liste des panels de tickets"))
     container.add_item(Separator())

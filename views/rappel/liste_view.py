@@ -4,7 +4,8 @@ views/rappel/liste_view.py — Affichage /rappel liste.
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 DESTINATION_LABELS = {
     "mp": "📩 MP",
@@ -20,7 +21,7 @@ def build_liste_view(target: discord.abc.User, reminders: list[dict]) -> LayoutV
     """Construit l'interface du /rappel liste (rappels en attente du membre)."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("utils")
 
     container.add_item(TextDisplay(f"# ⏰ Rappels de {target.mention}"))
     container.add_item(Separator())

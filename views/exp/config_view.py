@@ -21,7 +21,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container
@@ -36,6 +36,7 @@ from utils.settings import settings
 from views._components.base_view import BaseLayoutView
 from views._components.select_page import SelectPageView
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -136,7 +137,7 @@ async def create_config_view(guild_id: int, bot, author_id: Optional[int] = None
     excluded_role_ids = list(cfg.get("excluded_role_ids") or [])
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("exp")
 
     container.add_item(TextDisplay("# 🧩 Configuration Expérience"))
     container.add_item(Separator())
@@ -705,7 +706,7 @@ async def create_style_view(guild_id: int, bot, author_id: Optional[int]) -> Bas
     default = CARD_STYLES[DEFAULT_STYLE]
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("exp")
     container.add_item(TextDisplay("# 🎨 Style de la carte `/exp level`"))
     container.add_item(Separator())
     container.add_item(TextDisplay(f"**Style du serveur** : {_style_choice_label(chosen)}"))

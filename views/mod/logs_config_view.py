@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container, warning_container
@@ -27,6 +27,7 @@ from utils.managers.mod_log_manager import (
     set_mod_action_channel,
     set_pack,
 )
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -83,7 +84,7 @@ class LogsConfigView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay("# <:protect_config:1539608365704028340> Configuration des logs"))
         container.add_item(Separator())
 

@@ -5,7 +5,8 @@ views/iris/reglement_view.py — Gère le règlement du serveur iris.
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Separator, TextDisplay
+from utils.system_colors import system_container
 
 IMAGE_PATH = "source/reglement_iris.webp"
 IMAGE_FILENAME = "reglement_iris.webp"
@@ -71,7 +72,7 @@ def build_reglement_view(fresh_files: list[discord.File]) -> LayoutView:
 
     view = LayoutView(timeout=None)
 
-    c = Container()
+    c = system_container("partner")
 
     if fresh_files:
         c.add_item(MediaGallery(discord.MediaGalleryItem(media=f"attachment://{IMAGE_FILENAME}")))

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle, SelectOption
-from discord.ui import ActionRow, Button, Container, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, send_ephemeral, warning_container
 from utils.db.models.medialink_connection import MediaPlatform
@@ -15,6 +15,7 @@ from utils.medialink.providers.twitch import TwitchProvider
 from utils.medialink.providers.youtube import YouTubeProvider
 from views._components.base_view import BaseLayoutView
 from views._components.channel_select import ChannelSelect
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -150,7 +151,7 @@ class ConnectionRulesView(BaseLayoutView):
         return cls(connection=connection, owner_id=owner_id, rules=rules)
  
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
         label = self.connection.get("external_username") or self.connection["external_id"]
         emoji = _PLATFORM_EMOJI.get(self.connection["platform"], "🔗")
         container.add_item(TextDisplay(f"# <:param:1552374201489297479> Règles — {emoji} {label}"))
@@ -259,7 +260,7 @@ class RuleManageView(BaseLayoutView):
         return cls(connection=connection, owner_id=owner_id, rule=rule)
 
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
         rule = self.rule
         enabled = rule.get("enabled", True)
         template_note = rule.get("template_name") or "sans template"
@@ -336,7 +337,7 @@ class AddRuleView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("medialink")
         label = self.connection.get("external_username") or self.connection["external_id"]
         emoji = _PLATFORM_EMOJI.get(self.connection["platform"], "🔗")
 
@@ -487,7 +488,7 @@ class GuildEventsOverviewView(BaseLayoutView):
         return cls(guild_id=guild.id, owner_id=owner_id, rules=rules)
 
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
         container.add_item(TextDisplay("# <:Stat:1547703142466982039> Événements"))
         container.add_item(Separator())
 

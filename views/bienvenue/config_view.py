@@ -13,6 +13,7 @@ from discord.ui import ActionRow, Button, Container, Section, Separator, TextDis
 
 from utils.bienvenue_render import (
     build_bienvenue_embed,
+    custom_banner,
     build_bienvenue_view,
     is_valid_image_url,
     render_template,
@@ -28,6 +29,7 @@ from views._components.base_view import BaseLayoutView
 from views._components.select_page import SelectPageView
 from views._components.text_modal import TextModal
 from utils.settings import settings
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -124,7 +126,7 @@ class BienvenueView(BaseLayoutView):
     def _build(self) -> None:
         """Construit la page demandée."""
 
-        c = Container()
+        c = system_container("config")
         if self.page in ("arrive", "depart"):
             self._build_detail(c, self.page)
         else:
@@ -303,7 +305,7 @@ class BienvenueView(BaseLayoutView):
         lines = [f"`{var}` — {desc}" for var, desc in VARIABLES_FULL]
         view = BaseLayoutView(owner_id=self.owner_id, timeout=120)
 
-        c = Container()
+        c = system_container("config")
         c.add_item(TextDisplay("# 📌 Variables disponibles"))
         c.add_item(Separator())
         c.add_item(TextDisplay("\n".join(lines)))
@@ -464,10 +466,14 @@ class BienvenueView(BaseLayoutView):
                     view=build_bienvenue_view(rendered, kind=embed_kind), ephemeral=True,
                 )
             else:
+                # L'image personnalisée est téléchargée et recadrée : on répond d'abord (3 s max pour Discord).
+                await interaction.response.defer(ephemeral=True, thinking=True)
                 resolved_image = resolve_image_url(self.guild.id, image_url)
-                embed, file = build_bienvenue_embed(rendered, kind=embed_kind, custom_image_url=resolved_image)
+                banner = await custom_banner(resolved_image)
+                embed, file = build_bienvenue_embed(rendered, kind=embed_kind, custom_image_url=resolved_image,
+                                                    banner=banner)
                 kwargs = {"embed": embed, "ephemeral": True}
                 if file is not None:
                     kwargs["file"] = file
-                await interaction.response.send_message(**kwargs)
+                await interaction.followup.send(**kwargs)
         return cb

@@ -14,6 +14,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -81,7 +82,7 @@ def build_image_block(container: Container):
 def build_view(version: str, coords_text: str):
     """Construit la LayoutView complète."""
     view = LayoutView(timeout=600)
-    c = Container()
+    c = system_container("ng")
 
     # Header
     c.add_item(TextDisplay(f"# ⛪ Autels Edora — Version **{version.capitalize()}**"))

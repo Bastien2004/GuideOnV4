@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.datetime_utils import format_duration
 from utils.managers.mod_sanction_manager import SANCTION_LABELS, SanctionType
+from utils.system_colors import system_container
 
 
 def build_sanction_dm_view(
@@ -26,7 +27,7 @@ def build_sanction_dm_view(
     emoji, label = SANCTION_LABELS[sanction_type]
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("mod")
 
     container.add_item(TextDisplay(f"# {emoji} {label}"))
     container.add_item(Separator())

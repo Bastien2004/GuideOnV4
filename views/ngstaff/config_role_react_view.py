@@ -15,7 +15,7 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.managers.ng_role_react_manager import (
     MAX_ROLES, add_rr_entry, get_rr_entries, get_rr_entry_count,
@@ -26,6 +26,7 @@ from views._components.role_select import RoleSelect
 from views._components.text_modal import TextModal
 from views.ngstaff.role_react_view import build_role_react_view, is_valid_emoji, parse_emoji
 from utils.ng_server_display import get_server_display_name
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ class RoleReactConfigView(LayoutView):
             "*Non configuré*"
         )
 
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## 🔔 Config {get_server_display_name(self.server)} — Rôle Réaction"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -223,7 +224,7 @@ class _ChannelView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 📡 Salon cible"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -268,7 +269,7 @@ class _RolesView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(
             f"## 🎭 Gestion des rôles\n*{len(self.entries)}/{MAX_ROLES} rôles configurés*"
         ))
@@ -352,7 +353,7 @@ class _EditRoleView(LayoutView):
 
     def _build(self) -> None:
         e = self.entry
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## ✏️ Modifier — {e.get('emoji', '')} {e['label']}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -457,7 +458,7 @@ class _AddStep1View(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ➕ Ajouter un rôle — Étape 1/2"))
         c.add_item(Separator())
         c.add_item(TextDisplay("Sélectionnez le **rôle Discord** à ajouter à la liste."))

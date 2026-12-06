@@ -19,6 +19,7 @@ from utils.managers.honeypot_manager import (
     remove_ignored_member,
     remove_ignored_role,
 )
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -72,7 +73,7 @@ class PiegeIgnoredListView(PaginatedView):
 
 
     def build_page_container(self, page_items: list[tuple[str, int]]) -> Container:
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay(f"# {ICON_HEADER} Rôles & membres ignorés"))
         container.add_item(Separator())
 

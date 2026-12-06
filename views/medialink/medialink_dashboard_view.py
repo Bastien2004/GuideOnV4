@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle, SelectOption
-from discord.ui import ActionRow, Button, Container, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Select, Separator, TextDisplay
 
 from utils.managers import medialink_manager as medialink_mgr
 from utils.settings import settings
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -59,7 +60,7 @@ class MediaLinkHubView(BaseLayoutView):
         return cls(guild_id=guild.id, owner_id=owner_id, stats=stats)
 
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
 
         container.add_item(TextDisplay("# <:analyser:1495446292963528798> Système MédiaLink"))
         container.add_item(Separator())
@@ -160,7 +161,7 @@ class MediaLinkDashboardView(BaseLayoutView):
         return cls(guild_id=guild.id, owner_id=owner_id, connections=connections)
 
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
 
         container.add_item(TextDisplay("# <:internet:1539608583149453323> Plateformes"))
         container.add_item(Separator())

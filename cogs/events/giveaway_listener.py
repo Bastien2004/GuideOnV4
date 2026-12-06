@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 import discord
 from discord.ext import commands, tasks
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.db.models.giveaway import ENTRY_MODE_REACTION
@@ -40,6 +40,7 @@ from utils.managers.giveaway_manager import (
     remove_participant,
 )
 from views.giveaway.join_button import GiveawayJoinButton
+from utils.system_colors import system_container
 
 
 log = logging.getLogger(__name__)
@@ -74,7 +75,7 @@ async def _remove_reaction_safely(channel, message_id: int, emoji, user) -> None
 def _build_participation_dm(guild: discord.Guild, giveaway: dict) -> LayoutView:
     """DM de confirmation — anciens giveaways à réaction uniquement."""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("giveaway")
     c.add_item(TextDisplay("# 🎉 Participation confirmée !"))
     c.add_item(Separator())
     c.add_item(TextDisplay(f"Tu participes maintenant au giveaway :\n**{giveaway['prize']}**"))

@@ -19,12 +19,13 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Separator, TextDisplay
 
 from utils.container_universel import success_container, warning_container
 from utils.db.models.staff_grades import GRADE_LABELS
 from utils.ng_derank_logic import execute_derank, guard_message, secondary_dict
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ class DerankConfirmView(BaseLayoutView):
                     + "-# Rôle Discord retiré, pseudo et stafflist mis à jour."
                 )
 
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("# ⚠️ Confirmation de derank"))
         c.add_item(Separator())
         c.add_item(TextDisplay(desc))

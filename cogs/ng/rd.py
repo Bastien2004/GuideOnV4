@@ -8,7 +8,7 @@ import logging
 
 import discord
 from discord import app_commands, Interaction
-from discord.ui import LayoutView, Container, TextDisplay, Separator
+from discord.ui import LayoutView, TextDisplay, Separator
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
@@ -16,6 +16,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -61,7 +62,7 @@ def build_rd_view(
 ) -> LayoutView:
     """Construit la view d'un palier R&D."""
     view      = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("ng")
 
     container.add_item(TextDisplay(f"# <:information:1495446355395612794> R&D {version_name}"))
     container.add_item(TextDisplay(f"**Branche :** `{branche_name}`  •  **Palier :** `{palier}`"))

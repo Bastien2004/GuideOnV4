@@ -9,7 +9,7 @@ import logging
 import discord
 import httpx
 from discord import ButtonStyle, SelectOption
-from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Select, Separator, TextDisplay
 from sqlalchemy.exc import IntegrityError
 
 from utils.container_universel import error_container, send_ephemeral, warning_container
@@ -27,6 +27,7 @@ from utils.medialink.providers.youtube import (
     YouTubeProvider,
 )
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -287,7 +288,7 @@ class AddConnectionView(BaseLayoutView):
         self._build()
 
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
         container.add_item(TextDisplay("# ➕ Ajouter une connexion"))
         container.add_item(Separator())
         container.add_item(TextDisplay("**Choisis la plateforme à lier :**"))

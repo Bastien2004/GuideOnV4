@@ -9,13 +9,14 @@ import os
 
 import discord
 from discord import ButtonStyle, MediaGalleryItem
-from discord.ui import ActionRow, Button, Container, MediaGallery, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, MediaGallery, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, info_container, send_ephemeral
 from utils.managers.honeypot_manager import load_config, set_channel, set_enabled
 from utils.settings import settings
 from views._components.base_view import BaseLayoutView
 from views.mod.piege_ignored_view import PiegeIgnoredListView
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def build_warning_view(guild_name: str, *, attach_banner: bool = False) -> disco
     """Création de la view d'avertissement dans le salon-piège."""
 
     view = discord.ui.LayoutView(timeout=None)
-    container = Container()
+    container = system_container("mod")
 
     if attach_banner:
         container.add_item(MediaGallery(MediaGalleryItem(f"attachment://{PIEGE_BANNER_FILENAME}")))
@@ -108,7 +109,7 @@ class PiegeConfigView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay(f"# {ICON_HEADER} Configuration du piège"))
         container.add_item(Separator())
 

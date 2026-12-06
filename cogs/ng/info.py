@@ -7,7 +7,7 @@ import logging
 
 import discord
 from discord import app_commands, Interaction, SelectOption
-from discord.ui import LayoutView, Container, TextDisplay, Separator, ActionRow, Select
+from discord.ui import LayoutView, TextDisplay, Separator, ActionRow, Select
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
@@ -15,6 +15,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -179,7 +180,7 @@ def build_info_view(selected_key: str | None = None, owner_id: int = 0) -> Layou
     """Construit la LayoutView complète."""
     view = LayoutView(timeout=VIEW_TIMEOUT)
 
-    header = Container()
+    header = system_container("ng")
     header.add_item(TextDisplay("# <:info_1:1490329502771839096> __Informations NationsGlory__"))
     header.add_item(Separator())
     view.add_item(header)
@@ -190,7 +191,7 @@ def build_info_view(selected_key: str | None = None, owner_id: int = 0) -> Layou
 
     if selected_key and selected_key in CATEGORIES:
         cat     = CATEGORIES[selected_key]
-        content = Container()
+        content = system_container("ng")
         content.add_item(TextDisplay(f"## {cat['label']}"))
         content.add_item(Separator())
         content.add_item(TextDisplay(cat["content"]))
@@ -198,7 +199,7 @@ def build_info_view(selected_key: str | None = None, owner_id: int = 0) -> Layou
         content.add_item(TextDisplay("-# GuideOn Studio"))
         view.add_item(content)
     else:
-        intro = Container()
+        intro = system_container("ng")
         intro.add_item(TextDisplay("⬆️ Sélectionne une **catégorie** dans le menu ci-dessus."))
         intro.add_item(Separator())
         intro.add_item(TextDisplay("-# GuideOn Studio"))

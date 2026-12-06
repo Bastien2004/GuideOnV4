@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.guild_info import GuildInfoData, SystemCategory, gather_guild_info
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 EMOJI_BACK = "<:retour:1515658955190308995>"
 EMOJI_REFRESH = "🔄"
@@ -58,7 +59,7 @@ class GuildInfoOverviewView(BaseLayoutView):
 
     def _build(self) -> None:
         guild, info = self.guild, self.info
-        container = Container()
+        container = system_container("dev")
 
         container.add_item(TextDisplay(f"# 🏠 {guild.name}"))
         container.add_item(Separator())
@@ -139,7 +140,7 @@ class GuildInfoSystemsView(BaseLayoutView):
 
     def _build(self) -> None:
         cat = self._active_category()
-        container = Container()
+        container = system_container("dev")
 
         container.add_item(TextDisplay(f"# {EMOJI_SYSTEMS} Systèmes — {self.guild.name}"))
         container.add_item(Separator())

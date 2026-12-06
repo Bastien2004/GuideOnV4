@@ -8,7 +8,7 @@ import os
 
 import discord
 from discord import app_commands, Interaction, MediaGalleryItem
-from discord.ui import LayoutView, Container, TextDisplay, Separator, MediaGallery
+from discord.ui import LayoutView, TextDisplay, Separator, MediaGallery
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
@@ -18,6 +18,7 @@ from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 
 from utils.ng_server_choice import SERVER_CHOICES
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -56,7 +57,7 @@ def build_onu_view(serveur: str, horaire: str) -> tuple[LayoutView, discord.File
     """Construit la view principale."""
     view = LayoutView(timeout=VIEW_TIMEOUT)
 
-    main = Container()
+    main = system_container("ng")
     main.add_item(TextDisplay(f"# 🇺🇳 ONU — {serveur.capitalize()}"))
     main.add_item(Separator())
     main.add_item(TextDisplay(
@@ -68,7 +69,7 @@ def build_onu_view(serveur: str, horaire: str) -> tuple[LayoutView, discord.File
     main.add_item(TextDisplay("-# GuideOn Studio"))
     view.add_item(main)
 
-    info = Container()
+    info = system_container("ng")
     info.add_item(TextDisplay("# <:information:1495446355395612794> Fonctionnement de l'ONU"))
     info.add_item(Separator())
     info.add_item(TextDisplay(

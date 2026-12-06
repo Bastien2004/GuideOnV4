@@ -11,7 +11,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, info_container
 from utils.perm_admin import is_admin
@@ -23,6 +23,7 @@ from utils.managers.giveaway_manager import (
 )
 
 from views._components.user_select import UserSelect
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ class BlacklistView(LayoutView):
         return True
 
     def _build(self):
-        container = Container()
+        container = system_container("giveaway")
 
         container.add_item(TextDisplay("# <:interdit:1539589224049807430> Blacklist giveaway"))
         container.add_item(Separator())
@@ -294,7 +295,7 @@ class BlacklistView(LayoutView):
         btn_cancel.callback = back_to_main
 
         temp = LayoutView(timeout=120)
-        c = Container()
+        c = system_container("giveaway")
         c.add_item(TextDisplay("# <:ajouter:1515658880913139200> Ajouter à la blacklist"))
         c.add_item(TextDisplay("-# Sélectionne l'utilisateur à blacklister."))
         c.add_item(Separator())
@@ -329,7 +330,7 @@ class BlacklistView(LayoutView):
                 await _log_blacklist(sel.guild.id, sel.user.id, uid, "Retrait de la blacklist giveaway")
             if not removed:
                 empty = LayoutView(timeout=120)
-                c = Container()
+                c = system_container("giveaway")
                 c.add_item(TextDisplay("# <:supprimer:1495444051623809075> Retrait"))
                 c.add_item(Separator())
                 c.add_item(TextDisplay(
@@ -358,7 +359,7 @@ class BlacklistView(LayoutView):
         btn_cancel.callback = back_to_main
 
         temp = LayoutView(timeout=120)
-        c = Container()
+        c = system_container("giveaway")
         c.add_item(TextDisplay("# <:supprimer:1495444051623809075> Retirer de la blacklist"))
         c.add_item(TextDisplay("-# Sélectionne l'utilisateur à retirer."))
         c.add_item(Separator())

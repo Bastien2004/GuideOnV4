@@ -20,6 +20,7 @@ from discord.ui import Button, Container, Section, Separator, TextDisplay
 from utils.managers.mod_sanction_manager import SANCTION_LABELS, SanctionType, purge_sanction
 from views._components.paginated_view import PaginatedView
 from views.mod._revocation_common import RevocationConfirmView
+from utils.system_colors import system_container
 
 ICON_DELETE = "<:supprimer:1495444051623809075>"
 
@@ -64,7 +65,7 @@ class HistoriqueView(PaginatedView):
         super().__init__(entries, per_page=per_page, owner_id=owner_id)
 
     def build_page_container(self, page_items: list) -> Container:
-        container = Container()
+        container = system_container("mod")
 
         container.add_item(TextDisplay(f"# <:fichier:1495446721520730242> Historique de {self.target_display}"))
         container.add_item(Separator())

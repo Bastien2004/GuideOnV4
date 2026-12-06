@@ -19,6 +19,7 @@ from utils.managers.bot_ban_manager import ban_user, get_ban_info, list_active_b
 from views._components.base_view import BaseLayoutView
 from views._components.paginated_view import PaginatedView
 from views._components.user_select import UserSelect
+from utils.system_colors import system_container
 
 _MIN_DUREE = 1
 _MAX_DUREE = 9999  # convention : ban "permanent"
@@ -42,7 +43,7 @@ class BotBanView(BaseLayoutView):
         self._build()
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("dev")
         c.add_item(TextDisplay("# 🚫 Gestion des bans GuideOn"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -138,7 +139,7 @@ class _UserSelectView(BaseLayoutView):
         self._build(title, desc)
 
     def _build(self, title: str, desc: str) -> None:
-        c = Container()
+        c = system_container("dev")
         c.add_item(TextDisplay(title))
         c.add_item(Separator())
         c.add_item(TextDisplay(desc))
@@ -212,7 +213,7 @@ class _ResultView(BaseLayoutView):
         for item in c.children:
             self.add_item(item)
 
-        retour = Container()
+        retour = system_container("dev")
         btn_back = Button(label="↩️ Retour au menu", style=ButtonStyle.secondary, custom_id="botban_result_back")
         btn_back.callback = self._on_back
         retour.add_item(ActionRow(btn_back))
@@ -231,7 +232,7 @@ class _BanListView(PaginatedView):
         super().__init__(bans, per_page=8, owner_id=owner_id, timeout=180)
 
     def build_page_container(self, page_items: list[dict]) -> Container:
-        c = Container()
+        c = system_container("dev")
         c.add_item(TextDisplay("# 📋 Bannis GuideOn"))
         c.add_item(Separator())
 

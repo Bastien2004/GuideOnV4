@@ -10,7 +10,7 @@ import logging
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, warning_container
 from utils.managers.mod_channel_lock_manager import LockError, is_locked, lock_channel
@@ -19,6 +19,7 @@ from utils.settings import settings
 from views._components.base_view import BaseLayoutView
 from views._components.channel_select import ChannelSelect
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ class LockBuilderView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay("# 🔒 Verrouillage de salon"))
         container.add_item(Separator())
 

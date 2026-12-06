@@ -13,6 +13,7 @@ from discord.ui import Button, Container, LayoutView, MediaGallery, Section, Sep
 from utils.container_universel import error_container, success_container
 from views._components.paginated_view import PaginatedView
 from views.qr._shared import FILENAME, format_date, generate_qr_bytes, truncate
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ class QRListView(PaginatedView):
         super().__init__(list(historique), per_page=per_page, owner_id=owner_id, timeout=300)
 
     def build_page_container(self, page_items: list) -> Container:
-        c = Container()
+        c = system_container("utils")
         nb_total = len(self.items)
         c.add_item(TextDisplay(
             f"# 📋 Mon historique QR\n"
@@ -70,7 +71,7 @@ class QRListView(PaginatedView):
             file = discord.File(buffer, filename=FILENAME)
 
             view = LayoutView(timeout=None)
-            preview = Container()
+            preview = system_container("utils")
             preview.add_item(TextDisplay(f"**Lien encodé**\n`{truncate(contenu, 100)}`"))
             preview.add_item(MediaGallery(MediaGalleryItem(media=f"attachment://{FILENAME}")))
             preview.add_item(Separator())

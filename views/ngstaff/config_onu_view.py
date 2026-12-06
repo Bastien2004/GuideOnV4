@@ -14,7 +14,7 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.managers.ng_onu_manager import (
     load_onu_config, save_onu_config,
@@ -26,6 +26,7 @@ from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
 from views._components.user_select import UserSelect
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ class ONUConfigView(LayoutView):
 
     def _build(self) -> None:
         cfg = self.cfg
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## 🌐 Config {get_server_display_name(self.server)} — Système ONU"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -156,7 +157,7 @@ class _SalonRoleView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 📡 Salon & Rôle"))
         c.add_item(Separator())
         c.add_item(TextDisplay(f"**Salon annonces :** {_ch(self.cfg.get('channel_id'))}"))
@@ -211,7 +212,7 @@ class _HorairesView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ⏰ Horaires"))
         c.add_item(Separator())
         c.add_item(TextDisplay(f"**Jour :** {_jour(self.cfg.get('jour_onu'))}"))
@@ -318,7 +319,7 @@ class _PingMPView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 👥 Ping MP"))
         c.add_item(Separator())
 
@@ -411,7 +412,7 @@ class _ParamsView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 🎛️ Paramètres"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

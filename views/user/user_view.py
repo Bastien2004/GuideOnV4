@@ -9,6 +9,7 @@ import re
 import discord
 from discord import MediaGalleryItem
 from discord.ui import ActionRow, Button, Container, LayoutView, MediaGallery, Separator, TextDisplay
+from utils.system_colors import system_container
 
 # ============================================================
 # 🔎 Extraction ID Discord
@@ -120,7 +121,7 @@ def build_user_view(user: discord.User) -> LayoutView:
     created_at = get_creation_date(user)
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("utils")
 
     # Header
     container.add_item(TextDisplay("# <:profil:1495444182137831515> Profil utilisateur"))

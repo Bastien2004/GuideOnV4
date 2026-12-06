@@ -27,7 +27,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
 from utils.giveaway_logic import (
@@ -50,6 +50,7 @@ from utils.managers.giveaway_manager import (
 from utils.perm_admin import is_admin
 from views._components.text_modal import TextModal
 from views.giveaway.create_view import MAX_PRIZE_LENGTH, fmt_duration, parse_duration
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ async def create_manage_view(giveaway_data: dict, guild: discord.Guild,
                              owner_id: int, is_gold_guild: bool) -> LayoutView:
     """Construit la vue de gestion."""
     view = LayoutView(timeout=300)
-    container = Container()
+    container = system_container("giveaway")
 
     gid = giveaway_data["id"]
     prize = giveaway_data["prize"]
@@ -508,7 +509,7 @@ def _cb_reroll(gid, guild, owner_id, is_gold_guild):
 
         def build() -> LayoutView:
             v = LayoutView(timeout=300)
-            c = Container()
+            c = system_container("giveaway")
             c.add_item(TextDisplay(f"# 🔄 Reroll · `{gid}`"))
             c.add_item(TextDisplay(
                 "-# Les gagnants sélectionnés sont remplacés par de nouveaux gagnants tirés parmi les "
@@ -598,7 +599,7 @@ def _cb_view_participants(gid, guild, owner_id, is_gold_guild):
         btn_back.callback = on_back
 
         view = LayoutView(timeout=300)
-        c = Container()
+        c = system_container("giveaway")
         c.add_item(TextDisplay(f"# 👥 Participants · `{gid}`"))
         c.add_item(TextDisplay(f"-# Total : **{len(participants)}** · ✨ Gold+"))
         c.add_item(Separator())

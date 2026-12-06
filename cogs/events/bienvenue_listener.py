@@ -30,6 +30,7 @@ from discord.ext import commands
 from utils.bienvenue_render import (
     announcement_mentions,
     build_bienvenue_embed,
+    custom_banner,
     build_bienvenue_view,
     render_template,
     resolve_image_url,
@@ -174,8 +175,9 @@ class BienvenueListener(commands.Cog):
                     self._schedule_mention_repair(sent, view=view)
             else:
                 resolved_image = resolve_image_url(guild.id, image_url)
+                banner = await custom_banner(resolved_image, can_attach=can_attach)
                 embed, file = build_bienvenue_embed(rendered, kind=embed_kind, custom_image_url=resolved_image,
-                                                    default_image=can_attach)
+                                                    default_image=can_attach, banner=banner)
                 if file is not None:
                     sent = await channel.send(embed=embed, file=file, allowed_mentions=mentions)
                 else:

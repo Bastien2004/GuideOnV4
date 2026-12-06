@@ -5,7 +5,8 @@ généralisée multi-serveurs (ex-views/alpha/nota_debug_view.py).
 
 from __future__ import annotations
 
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 
 def build_nota_debug_view(
@@ -20,7 +21,7 @@ def build_nota_debug_view(
     """Construction de la view de debug pour le serveur NG `server_label`
     (display_name, résolu par l'appelant — plus de "Alpha" codé en dur)."""
     view = LayoutView()
-    c = Container()
+    c = system_container("ng")
 
     c.add_item(TextDisplay(f"# 🔍 Debug Notations — {server_label}"))
     c.add_item(Separator())

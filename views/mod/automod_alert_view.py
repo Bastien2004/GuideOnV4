@@ -14,6 +14,7 @@ from discord.ui import ActionRow, Button, Container, LayoutView, Separator, Text
 
 from utils.container_universel import error_container, warning_container
 from utils.managers import mod_automod_alert_manager as alert_mgr
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ def build_alert_container(*, system_display: str, user_id: int, channel_id: int,
 
     view = AutomodAlertView(alert_id=alert_id, is_taken=taken_by_user_id is not None)
 
-    c = Container()
+    c = system_container("mod")
     c.add_item(TextDisplay(f"# <:sanctionner:1495444382587949086> Alerte automod · {system_display}\n"))
     c.add_item(TextDisplay("-# L'utilisateur est mute en attendant un membre du staff."))
     c.add_item(Separator())

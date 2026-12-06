@@ -29,6 +29,7 @@ from discord.ui import Container, LayoutView, Separator, TextDisplay
 from utils.ng_staff_display import build_member_line
 from utils.ng_server_display import get_server_display_name, get_server_emoji
 from utils.db.models.staff_grades import GRADE_EMOJIS, GRADE_LABELS, GRADES_ORDER
+from utils.system_colors import system_container
 
 # Marge de sécurité sous la limite Discord réelle de 4000 caractères de
 # texte cumulé par message (Components V2) — laisse de la place pour les
@@ -72,7 +73,7 @@ def _split_block_into_containers(emoji: str, label: str, lines: list[str], budge
             chunk.append(remaining.pop(0))
             used = len(title) + len(chunk[0])
 
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(title))
         c.add_item(Separator())
         c.add_item(TextDisplay("\n".join(chunk)))
@@ -186,7 +187,7 @@ def build_stafflist_view(members: list[dict], *, server: str) -> list[LayoutView
     for page_no, containers in enumerate(pages_containers, start=1):
         view = LayoutView(timeout=None)
 
-        header = Container()
+        header = system_container("ng")
         title = f"# {header_emoji} Effectif Staff {display_name}"
         header.add_item(TextDisplay(title))
         view.add_item(header)
@@ -194,7 +195,7 @@ def build_stafflist_view(members: list[dict], *, server: str) -> list[LayoutView
         for c in containers:
             view.add_item(c)
 
-        footer = Container()
+        footer = system_container("ng")
         footer_text = _FOOTER_TEXT
         if total_pages > 1:
             footer_text += f" ({page_no}/{total_pages})"

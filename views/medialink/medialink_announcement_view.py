@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, info_container, send_ephemeral
 from utils.db.models.medialink_template import MediaTemplate
@@ -17,6 +17,7 @@ from utils.medialink.builders.announcement import MAX_BUTTONS
 from utils.medialink.builders.placeholders import PLACEHOLDER_FIELDS
 from utils.medialink.event import MediaEvent
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -249,7 +250,7 @@ class TemplateListView(BaseLayoutView):
         return cls(guild_id=guild_id, owner_id=owner_id, templates=templates)
 
     def _build(self) -> None:
-        container = Container()
+        container = system_container("medialink")
         container.add_item(TextDisplay("# <:annonce:1552028020896698398> Templates d'annonce"))
         container.add_item(Separator())
 
@@ -314,7 +315,7 @@ class TemplateEditView(BaseLayoutView):
 
     def _build(self) -> None:
         self.clear_items()
-        container = Container()
+        container = system_container("medialink")
 
         template_name = self.template.get("name", "Sans nom")
         container.add_item(TextDisplay(f"# <:modifier:1495444144712192003> Édition de `{template_name}`"))

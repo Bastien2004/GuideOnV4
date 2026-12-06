@@ -3,8 +3,13 @@ utils/image_banner.py — Recadre une image en bannière au format fixe.
 
 Une image quelconque ajoutée par un admin (ex. image de la boutique) peut
 être très haute : Discord l'affiche telle quelle et elle écrase
-l'interface. Ici, le bot la télécharge, la recadre au centre au format
-BANNER_SIZE (3:1) et l'envoie en pièce jointe (attachment://…).
+l'interface. Ici, le bot la télécharge, la recadre en bandeau fin au format
+BANNER_SIZE (8:1, choix de Paul le 06/12) et l'envoie en pièce jointe
+(attachment://…). Discord étire toujours l'image sur toute la largeur du
+cadre : seule la hauteur se règle, via ce format.
+
+Utilisé par : /eco shop (image Gold+), panels de tickets (image Gold+),
+messages de bienvenue au format embed (image Gold+).
 
 Sécurité / robustesse :
   - https uniquement, pas de redirection, adresses privées / locales
@@ -31,7 +36,7 @@ import discord
 
 log = logging.getLogger(__name__)
 
-BANNER_SIZE = (1200, 400)          # largeur x hauteur (3:1)
+BANNER_SIZE = (1600, 200)          # largeur x hauteur (8:1)
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 10
 MAX_PIXELS = 40_000_000

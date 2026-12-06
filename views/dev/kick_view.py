@@ -14,11 +14,12 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container, warning_container
 from utils.kick import KickError, leave_guild
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ class ConfirmKickView(BaseLayoutView):
         g = self.guild
         owner = f"<@{g.owner_id}>" if g.owner_id else "*Inconnu*"
 
-        c = Container()
+        c = system_container("dev")
         c.add_item(TextDisplay("# <:erreur:1495443907281031359> Confirmation — Kick bot"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

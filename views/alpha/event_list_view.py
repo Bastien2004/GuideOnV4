@@ -9,11 +9,12 @@ auteur de la commande.
 from __future__ import annotations
 
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.events_alpha import STATUS_EMOJIS, STATUS_LABELS, get_event, load_events
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -29,7 +30,7 @@ class EventListView(BaseLayoutView):
 
     def _build(self) -> None:
         events = load_events()
-        c = Container()
+        c = system_container("partner")
         c.add_item(TextDisplay("## 🗂️ Liste des Events Alpha"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -84,7 +85,7 @@ class EventDetailView(BaseLayoutView):
         status_emoji = STATUS_EMOJIS.get(e["status"], "?")
         status_label = STATUS_LABELS.get(e["status"], e["status"])
 
-        c = Container()
+        c = system_container("partner")
         c.add_item(TextDisplay(f"# 🎮 {e['name']}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

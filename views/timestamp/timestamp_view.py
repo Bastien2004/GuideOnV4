@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Modal, Separator, TextDisplay, TextInput
+from discord.ui import ActionRow, Button, LayoutView, Modal, Separator, TextDisplay, TextInput
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ def build_main_view() -> LayoutView:
     """Construit le panneau d'accueil avec bouton 'Saisir une date'."""
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("utils")
 
     # Header
     container.add_item(TextDisplay("# <:temps:1511260273506259024> __Convertisseur Timestamp__"))
@@ -83,7 +84,7 @@ def build_result_view(timestamp: int) -> LayoutView:
     """Construit la vue qui affiche les 5 formats Discord + bouton retour."""
 
     view = LayoutView(timeout=300)
-    container = Container()
+    container = system_container("utils")
 
     # Header
     container.add_item(TextDisplay("# <:temps:1511260273506259024> __Timestamp Discord__"))

@@ -14,6 +14,7 @@ from discord.ui import ActionRow, Button, Container, LayoutView, Modal, Section,
 
 from utils.managers.command_toggle_manager import delete_command, get_all_commands, toggle_command
 from utils.perm_dev import check_dev
+from utils.system_colors import system_container
 
 VIEW_TIMEOUT = 300
 COMMANDS_PER_PAGE = 5
@@ -81,7 +82,7 @@ async def create_maintenance_view(data: dict[str, bool], page: int = 0) -> Layou
     """Création de l'interface principale."""
 
     view = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     items = sorted(data.items())
     total = len(items)
@@ -159,7 +160,7 @@ async def create_search_result_view(query: str, results: dict[str, bool], origin
     """Construction interface d'affichage des recherches."""
 
     view = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     container.add_item(TextDisplay(f"# 🔍 Résultats — `{query}`"))
     container.add_item(TextDisplay(f"-# {len(results)} commande(s) trouvée(s)"))
@@ -205,7 +206,7 @@ async def create_delete_confirm_view(
     recherche selon d'où on vient).
     """
     view = LayoutView(timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     container.add_item(TextDisplay("# 🗑️ Supprimer la commande ?"))
     container.add_item(Separator())

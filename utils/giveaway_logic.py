@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.db.models.giveaway import ENTRY_MODE_REACTION
 from utils.managers.giveaway_manager import (
@@ -29,6 +29,7 @@ from utils.managers.giveaway_manager import (
     set_participants,
     update_giveaway,
 )
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -232,7 +233,7 @@ def _mentions(ids: list[int]) -> str:
 
 def build_end_announcement(giveaway: dict, winners: list[int]) -> LayoutView:
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("giveaway")
     if winners:
         c.add_item(TextDisplay("# 🎊 Giveaway terminé !"))
         c.add_item(Separator())
@@ -253,7 +254,7 @@ def build_end_announcement(giveaway: dict, winners: list[int]) -> LayoutView:
 
 def build_reroll_announcement(giveaway: dict, new_winners: list[int]) -> LayoutView:
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("giveaway")
     c.add_item(TextDisplay("# 🔄 Reroll — Nouveau(x) gagnant(s) !"))
     c.add_item(Separator())
     if new_winners:
@@ -268,7 +269,7 @@ def build_reroll_announcement(giveaway: dict, new_winners: list[int]) -> LayoutV
 
 def build_winner_dm(guild: discord.Guild, giveaway: dict) -> LayoutView:
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("giveaway")
     c.add_item(TextDisplay("# 🏆 Tu as gagné !"))
     c.add_item(Separator())
     c.add_item(TextDisplay(f"Félicitations ! Tu as remporté :\n**{giveaway['prize']}**"))

@@ -5,10 +5,11 @@ utils/managers/mod_channel_lock_manager.py — Verrouillage/déverrouillage d'un
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.managers import mod_channel_lock_exemption_manager as exemption_mgr
 from utils.managers import mod_permission_manager
+from utils.system_colors import system_container
 
 LOCK_EMOJI = "🔒"
 UNLOCK_EMOJI = "🔓"
@@ -31,7 +32,7 @@ def _build_announcement(*, is_lock: bool, moderator: discord.Member, reason: str
     """Container V2 stylisé pour l'annonce publique dans le salon."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("mod")
 
     if is_lock:
         title = f"# {LOCK_EMOJI} Salon verrouillé"

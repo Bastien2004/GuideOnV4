@@ -9,7 +9,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -27,6 +27,7 @@ from utils.managers.mod_log_manager import log_mod_action
 from views._components.base_view import BaseLayoutView
 from views._components.confirm_view import ConfirmView
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 
 log = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ async def create_gestion_view(guild_id: int, target_id: int, bot, author_id: Opt
     stats = await get_user_stats(guild_id, target_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("invite")
 
     container.add_item(TextDisplay(f"# <:fichier:1495446721520730242> Gestion Invitations"))
     container.add_item(Separator())

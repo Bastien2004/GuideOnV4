@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, warning_container
 from utils.managers.ng_rank_config_manager import load_rank_config
@@ -33,6 +33,7 @@ from utils.managers.ng_statut_manager import (
 )
 from utils.ng_server_display import get_server_display_name
 from views._components.role_select import RoleSelect
+from utils.system_colors import system_container
 
 
 def _role(val: int | None) -> str:
@@ -66,7 +67,7 @@ class NGStatutsConfigView(LayoutView):
         return True
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## 🎖️ Config {get_server_display_name(self.server)} — Statuts"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -196,7 +197,7 @@ class _StatutDetailView(LayoutView):
 
     def _build(self) -> None:
         d = self.statut_def
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## {d['emoji'] or '🎖️'} {d['label']}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -321,7 +322,7 @@ class _ConfirmDeleteStatutView(LayoutView):
 
     def _build(self) -> None:
         d = self.statut_def
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ⚠️ Confirmer la suppression"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

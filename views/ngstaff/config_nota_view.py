@@ -14,13 +14,14 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.managers.ng_nota_manager import load_nota_config, save_nota_config
 from utils.ng_server_display import get_server_display_name
 from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ class NotaConfigView(LayoutView):
 
     def _build(self) -> None:
         cfg = self.cfg
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## 📋 Config {get_server_display_name(self.server)} — Système Notations"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -163,7 +164,7 @@ class _SalonsView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 📡 Salons"))
         c.add_item(Separator())
 
@@ -212,7 +213,7 @@ class _RoleCfgView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ⚙️ Rôle & Configuration"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -300,7 +301,7 @@ class _HorairesView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ⏰ Horaires"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -383,7 +384,7 @@ class _ParamsView(LayoutView):
     async def interaction_check(self, i): return i.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 🎛️ Paramètres"))
         c.add_item(Separator())
         c.add_item(TextDisplay(f"**Système :** {_bool(self.cfg.get('enabled', True))}"))

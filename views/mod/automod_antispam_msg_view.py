@@ -13,13 +13,14 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, warning_container
 from utils.perm_admin import is_admin
 from utils.managers import mod_automod_antispam_msg_manager as mgr
 from utils.settings import settings
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ async def create_automod_antispam_msg_view(guild_id: int, bot, author_id: Option
     max_messages = cfg.get("max_messages", 3)
 
     view = LayoutView(timeout=600)
-    c = Container()
+    c = system_container("mod")
 
     c.add_item(TextDisplay("# <:protect_config:1539608365704028340> Système Anti Spam Message"))
     c.add_item(Separator())

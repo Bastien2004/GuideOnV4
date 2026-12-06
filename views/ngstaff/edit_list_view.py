@@ -56,7 +56,7 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container, warning_container
 from utils.managers.ng_staff_manager import (
@@ -79,6 +79,7 @@ from utils.ng_server_display import get_server_display_name
 from utils.ng_staff_display import build_member_badges
 from views._components.user_select import UserSelect
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 # Refonte multi-serveurs phase 12 : ce fichier servait à l'origine à la fois
 # /alpha edit_stafflist_alpha (commande legacy, supprimée depuis) et
@@ -170,7 +171,7 @@ class EditListView(LayoutView):
             badge = f"{entry['emoji']} " if entry["emoji"] else ""
             summary_lines.append(f"• {badge}{entry['label']} (cumul) : **{entry['count']}**")
 
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"# 📋 Dashboard — Liste Staff {get_server_display_name(self.server)}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -346,7 +347,7 @@ class _UserSelectView(LayoutView):
         return interaction.user.id == self.owner_id
 
     def _build(self, title: str, desc: str) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(title))
         c.add_item(Separator())
         c.add_item(TextDisplay(desc))
@@ -443,7 +444,7 @@ class _MemberSearchResultsView(LayoutView):
         return interaction.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(self.title))
         c.add_item(Separator())
 
@@ -540,7 +541,7 @@ class _AddOptionsView(LayoutView):
         return interaction.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## ➕ Ajouter **{self.member_name}**"))
         if self.error_message:
             c.add_item(TextDisplay(f"⚠️ {self.error_message}"))
@@ -745,7 +746,7 @@ class _GradeSelectView(LayoutView):
         return interaction.user.id == self.owner_id
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## Sélectionner un grade\npour **{self.member_name}**"))
         if self.error_message:
             c.add_item(TextDisplay(f"⚠️ {self.error_message}"))
@@ -822,7 +823,7 @@ class _ModifyOptionsView(LayoutView):
             for s in d.get("statuts", []) if s.get("second_pseudo")
         )
 
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## ✏️ Modifier **{d['pseudo_jeu']}**{badges}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -972,7 +973,7 @@ class _StatutManageView(LayoutView):
         d = self.data
         held = {s["key"]: s for s in d.get("statuts", [])}
 
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"## 🎖️ Statuts — **{d['pseudo_jeu']}**"))
         if self.error_message:
             c.add_item(TextDisplay(f"⚠️ {self.error_message}"))
@@ -1126,7 +1127,7 @@ class _NoStatutDefinedView(LayoutView):
         self.guild_id = guild_id
         self.owner_id = owner_id
         self.server = server
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## 🎖️ Aucun statut configuré"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -1176,7 +1177,7 @@ class _ConfirmRemoveView(LayoutView):
             ", ".join(f"{s.get('emoji') or ''} {s['label']}".strip() for s in statuts)
             if statuts else "*aucun*"
         )
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ⚠️ Confirmer la suppression"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -1231,7 +1232,7 @@ class _NotFoundView(LayoutView):
         self.guild_id = guild_id
         self.owner_id = owner_id
         self.server = server
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay("## ❌ Membre introuvable"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

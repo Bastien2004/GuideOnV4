@@ -9,8 +9,9 @@ from __future__ import annotations
 import logging
 
 import discord
-from discord.ui import Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Separator, TextDisplay
 from discord import MediaGalleryItem
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ async def send_to_devs(bot, report: dict, user: discord.abc.User) -> None:
         return
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("utils")
     c.add_item(TextDisplay(f"# 🐞 Rapport de Bug : {report['reference']}"))
     c.add_item(Separator())
     c.add_item(TextDisplay(f"### 📝 {report['title']}"))

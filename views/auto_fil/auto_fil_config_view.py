@@ -24,7 +24,7 @@ import logging
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container, send_ephemeral
@@ -40,6 +40,7 @@ from utils.managers.auto_fil_manager import (
 from utils.settings import settings
 from views._components.base_view import BaseLayoutView
 from views._components.channel_select import ChannelSelect
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class AutoFilConfigView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("config")
         container.add_item(TextDisplay("# 🧵 Configuration Auto-fil"))
         container.add_item(TextDisplay(
             "➥ Crée automatiquement un **fil** sous chaque message posté dans un salon configuré."

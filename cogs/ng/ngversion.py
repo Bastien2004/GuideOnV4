@@ -7,7 +7,7 @@ import logging
 
 import discord
 from discord import app_commands, Interaction
-from discord.ui import LayoutView, Container, TextDisplay, Separator
+from discord.ui import LayoutView, TextDisplay, Separator
 
 from utils.ngversion_manager import lire_version
 from utils.botbancmd import verifier_ban_utilisateur
@@ -16,6 +16,7 @@ from utils.track_commande import tracker_commande
 
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -35,7 +36,7 @@ def build_version_view(version: str) -> LayoutView:
     """Construit la view de la version NG Bedrock."""
     view = LayoutView(timeout=VIEW_TIMEOUT)
 
-    container = Container()
+    container = system_container("ng")
     container.add_item(TextDisplay("# 📦 Version actuelle NG Bedrock"))
     container.add_item(Separator())
     container.add_item(TextDisplay(f"### 🔃 Version : `{version}`"))

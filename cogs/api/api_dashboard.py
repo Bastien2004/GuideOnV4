@@ -1651,10 +1651,10 @@ def _validate_panel_fields(ctx: GuildCtx, data: dict, existing: dict | None) -> 
 
 
 async def _post_or_edit_panel(ctx: GuildCtx, panel_id: str, merged: dict) -> discord.Message:
-    from views.ticket.panel_public_view import PanelPublicView
+    from views.ticket.panel_public_view import send_or_edit_panel
 
     channel = ctx.guild.get_channel(merged["channel_id"])
-    view = PanelPublicView(
+    view_kwargs = dict(
         panel_id=panel_id,
         guild_id=ctx.gid,
         title=merged["title"],
@@ -1663,15 +1663,7 @@ async def _post_or_edit_panel(ctx: GuildCtx, panel_id: str, merged: dict) -> dis
         image_url=merged.get("panel_image_url"),
     )
     try:
-        msg = None
-        if merged.get("message_id"):
-            try:
-                msg = await channel.fetch_message(merged["message_id"])
-                await msg.edit(view=view)
-            except discord.HTTPException:
-                msg = None
-        if msg is None:
-            msg = await channel.send(view=view)
+        msg, view = await send_or_edit_panel(channel, view_kwargs, merged.get("message_id"))
     except discord.HTTPException as exc:
         raise _fail(502, f"Erreur Discord : {exc}")
     try:

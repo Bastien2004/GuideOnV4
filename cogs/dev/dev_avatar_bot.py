@@ -9,7 +9,7 @@ from typing import Optional
 
 import discord
 from discord import MediaGalleryItem, app_commands, Interaction
-from discord.ui import Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Separator, TextDisplay
 
 from utils.control_admin import verifier_commande
 from utils.track_commande import tracker_commande
@@ -26,6 +26,7 @@ from utils.managers.bot_avatar_manager import (
     reset_guild_avatar,
     validate_avatar_attachment,
 )
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ log = logging.getLogger(__name__)
 
 def _build_confirmation_view(title: str, body: str, image_url: Optional[str] = None) -> LayoutView:
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("dev")
 
     container.add_item(TextDisplay(title))
     container.add_item(Separator())

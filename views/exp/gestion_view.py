@@ -15,7 +15,7 @@ import logging
 from typing import Optional
 
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -26,6 +26,7 @@ from utils.managers.exp_manager import (
 
 from views._components.base_view import BaseLayoutView
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ async def create_gestion_view(guild_id: int, target_id: int, bot, author_id: Opt
     bar = text_progress_bar(stats["progress_ratio"])
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("exp")
 
     container.add_item(TextDisplay("# 🧩 Gestion Expérience"))
     container.add_item(Separator())
@@ -189,7 +190,7 @@ async def _log(guild, moderator_id: int, target_id: int, action: str, before: in
 def create_reset_confirm_view(guild_id, target_id, bot, author_id) -> BaseLayoutView:
     """Demande de confirmation affichée à la place de l'interface de gestion."""
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("exp")
     container.add_item(TextDisplay("# ⚠️ Réinitialiser l'EXP"))
     container.add_item(Separator())
     container.add_item(TextDisplay(f"Remettre l'**EXP** de <@{target_id}> à **zéro** ?\n-# Action irréversible."))

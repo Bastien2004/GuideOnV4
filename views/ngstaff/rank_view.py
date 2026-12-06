@@ -13,9 +13,10 @@ publiques postées une fois, avec timeout=None.
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.db.models.staff_grades import GRADE_LABELS
+from utils.system_colors import system_container
 
 # ============================================================
 # 🧩 Construction des views
@@ -42,7 +43,7 @@ def build_grade_announcement(
     ping = f"<@&{ping_role_id}> " if ping_role_id else ""
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("ng")
 
     if is_promotion and old_label:
         c.add_item(TextDisplay(
@@ -77,7 +78,7 @@ def build_statut_announcement(
     ping = f"<@&{ping_role_id}> " if ping_role_id else ""
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("ng")
     c.add_item(TextDisplay(
         f"{prefix}{ping}<@{membre.id}> rejoint l'équipe des **{label}** ! {badge}".rstrip()
     ))
@@ -93,7 +94,7 @@ def build_journaliste_message(
     action = "promu" if is_promotion else "rank"
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("ng")
     c.add_item(TextDisplay("# 📸 Affiche de rank"))
     c.add_item(Separator())
     c.add_item(TextDisplay(
@@ -108,7 +109,7 @@ def build_dev_message(pseudo_jeu: str, dev_ping_id: int | None) -> LayoutView:
     """Message pour les développeurs (emoji head)."""
     ping = f"<@&{dev_ping_id}> " if dev_ping_id else ""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("ng")
     c.add_item(TextDisplay("# 🖼️ Emoji — Nouveau staff"))
     c.add_item(Separator())
     c.add_item(TextDisplay(

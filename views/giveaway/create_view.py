@@ -10,7 +10,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
 from utils.giveaway_logic import safe_mentions
@@ -30,6 +30,7 @@ from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
 from views._components.text_modal import TextModal
 from views.giveaway.panel_view import build_giveaway_panel
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -134,7 +135,7 @@ async def create_giveaway_setup_view(guild: discord.Guild, ctx: dict, author_id:
     """Construit l'interface de création."""
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("giveaway")
 
     is_complete, missing = _check_complete(ctx)
     req = ctx.get("requirements") or {}
@@ -315,7 +316,7 @@ def _cb_number_panel(guild, ctx, author_id, key: str, title: str, label: str, ma
         current = (ctx.get("requirements") or {}).get(key)
         text = _requirement_value_text(guild, key, current, plain=False)
         view = LayoutView(timeout=300)
-        c = Container()
+        c = system_container("giveaway")
         c.add_item(TextDisplay(f"# {emoji} {field_label}"))
         if help_text:
             c.add_item(TextDisplay(f"-# {help_text}"))
@@ -544,7 +545,7 @@ def _cb_channel(guild, ctx, author_id):
         btn_cancel.callback = on_cancel
 
         temp = LayoutView(timeout=120)
-        c = Container()
+        c = system_container("giveaway")
         c.add_item(TextDisplay("# 📢 Choisir le salon d'envoi"))
         c.add_item(TextDisplay("-# Le giveaway sera publié dans ce salon."))
         c.add_item(Separator())
@@ -602,7 +603,7 @@ def _cb_role(guild, ctx, author_id, key: str, label: str):
         btn_cancel.callback = back_to_wizard
 
         temp = LayoutView(timeout=120)
-        c = Container()
+        c = system_container("giveaway")
         c.add_item(TextDisplay(f"# 🎭 Choisir le **{label}**"))
         c.add_item(Separator())
         c.add_item(ActionRow(select))
@@ -715,7 +716,7 @@ def _bonus_editor(guild: discord.Guild, ctx: dict, author_id: int) -> LayoutView
     bonus: list = ctx.setdefault("bonus_entries", [])
 
     view = LayoutView(timeout=300)
-    c = Container()
+    c = system_container("giveaway")
     c.add_item(TextDisplay("# 🍀 Participations bonus"))
     c.add_item(Separator())
     lines = "\n".join(f"➫ {_fmt_role(guild, b['role_id'])} : **+{b['extra']}**" for b in bonus) or "-# Aucune pour l'instant."

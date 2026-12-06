@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from typing import Optional
 
-from discord.ui import Container, Separator, TextDisplay
+from discord.ui import Separator, TextDisplay
 
 from views._components.base_view import BaseLayoutView
 from views.qr._shared import format_date, truncate
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -26,7 +27,7 @@ class QRScanResultView(BaseLayoutView):
         self._build()
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("utils")
         c.add_item(TextDisplay("# <:lien:1552027533032034394> QR code scanné"))
         c.add_item(Separator())
 

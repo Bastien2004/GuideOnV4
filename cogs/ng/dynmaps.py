@@ -8,7 +8,7 @@ import os
 
 import discord
 from discord import app_commands, Interaction, MediaGalleryItem
-from discord.ui import LayoutView, Container, TextDisplay, Separator, MediaGallery
+from discord.ui import LayoutView, TextDisplay, Separator, MediaGallery
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
@@ -17,6 +17,7 @@ from utils.track_commande import tracker_commande
 from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 from utils.ng_server_choice import SERVER_CHOICES
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -49,7 +50,7 @@ def build_dynmap_text(serveur_name: str, serveur_value: str) -> str:
 
 def build_dynmap_view(serveur_name: str, serveur_value: str) -> tuple[LayoutView, discord.File | None]:
     """Construit la view et le fichier image."""
-    container = Container()
+    container = system_container("ng")
 
     container.add_item(TextDisplay(f"# 🗺️ Dynmaps — {serveur_name}"))
     container.add_item(Separator())

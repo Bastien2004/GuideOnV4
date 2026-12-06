@@ -9,7 +9,7 @@ import logging
 import time
 
 import discord
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, info_container, success_container, warning_container
 from utils.managers import ticket_manager as tm
@@ -24,6 +24,7 @@ from views.ticket._helpers import (
     try_rename,
 )
 from views.ticket.transcript import do_delete_ticket
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -148,7 +149,7 @@ class ReopenView(LayoutView):
 
     def __init__(self, channel_id: int):
         super().__init__(timeout=None)
-        c = Container()
+        c = system_container("ticket")
         c.add_item(TextDisplay("# 🔒 Ticket Fermé"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -328,7 +329,7 @@ class DeleteConfirmView(LayoutView):
         super().__init__(timeout=120)
         self.channel_id = channel_id
 
-        c = Container()
+        c = system_container("ticket")
         c.add_item(TextDisplay("# <:erreur:1495443907281031359> Confirmation"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

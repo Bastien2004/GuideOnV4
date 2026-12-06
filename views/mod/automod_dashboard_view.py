@@ -9,12 +9,13 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, warning_container
 from utils.perm_admin import is_admin
 from utils.managers import mod_automod_general_manager as general_mgr
 from utils.settings import settings
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ async def create_automod_dashboard_view(guild_id: int, bot, author_id: Optional[
     general = await general_mgr.load_general(guild_id)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     # ── Header ──
     container.add_item(TextDisplay("# <:bouclier:1539013183577133106> Configuration Automod"))

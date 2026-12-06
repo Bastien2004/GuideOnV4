@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import discord
 from discord import Interaction
-from discord.ui import ActionRow, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, LayoutView, Separator, TextDisplay
 
 from utils.managers.ng_rank_config_manager import load_rank_config
+from utils.system_colors import system_container
 
 _OPTIONS = [
     discord.SelectOption(
@@ -72,7 +73,7 @@ class NGStaffConfigDashboardView(LayoutView):
         return True
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(
             f"# <:parametre:1495444004328706059> Configuration — `{self.server}`"
         ))

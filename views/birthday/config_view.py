@@ -26,6 +26,7 @@ from views._components.base_view import BaseLayoutView
 from views._components.paginated_view import PaginatedView
 from views._components.select_page import SelectPageView
 from utils.settings import settings
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ async def create_birthday_view(guild_id: int, bot, author_id: Optional[int] = No
     role_id = cfg.get("role_id")
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("birthday")
 
     container.add_item(TextDisplay("# 🎂 Configuration Anniversaires"))
     container.add_item(Separator())
@@ -348,7 +349,7 @@ def _cb_view_all(guild_id, bot, author_id):
 
         if not users:
             empty_view = BaseLayoutView(owner_id=author_id, timeout=300)
-            c = Container()
+            c = system_container("birthday")
             c.add_item(TextDisplay("# 📋 Dates enregistrées"))
             c.add_item(Separator())
             c.add_item(TextDisplay("-# Aucune date d'anniversaire enregistrée sur ce serveur."))
@@ -382,7 +383,7 @@ def _build_delete_confirm_view(guild_id, bot, author_id, uid: int, existing: dic
     year_txt = f"/{existing['year']}" if existing.get("year") else ""
 
     view = BaseLayoutView(owner_id=author_id, timeout=180)
-    c = Container()
+    c = system_container("birthday")
     c.add_item(TextDisplay("# <:supprimer:1495444051623809075> Confirmer la suppression"))
     c.add_item(Separator())
     c.add_item(TextDisplay(
@@ -468,7 +469,7 @@ def _cb_reset(guild_id, bot, author_id):
             await _rerender(inter, guild_id, bot, author_id)
 
         view = BaseLayoutView(owner_id=author_id, timeout=120)
-        c = Container()
+        c = system_container("birthday")
         c.add_item(TextDisplay("# <:recharger:1495444327629852703> Réinitialiser"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -503,7 +504,7 @@ class _BirthdayAdminListView(PaginatedView):
         super().__init__(users, per_page=15, owner_id=owner_id)
 
     def build_page_container(self, page_items: list) -> Container:
-        container = Container()
+        container = system_container("birthday")
         container.add_item(TextDisplay(f"# 📋 Dates enregistrées · {self.guild.name}"))
         container.add_item(Separator())
 

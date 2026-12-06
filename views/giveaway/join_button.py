@@ -8,11 +8,12 @@ import logging
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, DynamicItem, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, DynamicItem, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, info_container
 from utils.giveaway_logic import (JOIN_ALREADY, JOIN_OK, join_giveaway, leave_giveaway)
 from views.giveaway.panel_view import JOIN_CUSTOM_ID_PREFIX, join_custom_id
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ def _participation_view(message: str, giveaway_id: str, user_id: int, *, success
     """Réponse éphémère avec un bouton « Se retirer »."""
 
     view = LayoutView(timeout=180)
-    c = Container()
+    c = system_container("giveaway")
     c.add_item(TextDisplay(("# <:giveaway:1495444416696156365> Participation **confirmée** !" if success else "# <:giveaway:1495444416696156365> Tu participes déjà à ce giveaway !")))
     c.add_item(Separator())
     c.add_item(TextDisplay(message))

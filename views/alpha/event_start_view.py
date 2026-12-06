@@ -7,9 +7,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from discord import MediaGalleryItem
-from discord.ui import Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Separator, TextDisplay
 
 from utils.events_alpha import STATUS_EMOJIS, STATUS_LABELS
+from utils.system_colors import system_container
 
 # ============================================================
 # 🧩 Construction de la view
@@ -22,7 +23,7 @@ def build_start_event_view(event: dict, ping_role_id: int | None, has_image: boo
     status_emoji = STATUS_EMOJIS.get(event["status"], "")
 
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("partner")
     c.add_item(TextDisplay(f"# 🎮 {event['name']}"))
     c.add_item(Separator())
     c.add_item(TextDisplay(

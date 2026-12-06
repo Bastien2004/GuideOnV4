@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, send_ephemeral, success_container, warning_container
 from utils.datetime_utils import format_duration, now_utc, parse_duration
@@ -22,6 +22,7 @@ from utils.managers.reminder_manager import (
     max_duration_seconds_for,
     max_pending_for,
 )
+from utils.system_colors import system_container
 
 
 log = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ class RappelCreerView(BaseLayoutView):
     def _build(self) -> None:
         self.clear_items()
 
-        container = Container()
+        container = system_container("utils")
         container.add_item(TextDisplay("# <:time:1559978913739047052> Création nouveau rappel"))
         container.add_item(Separator())
         container.add_item(TextDisplay(f"-# <:AI:1547703102273093633> Limité à **{self.max_pending}** rappels simultanés"))

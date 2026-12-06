@@ -7,7 +7,8 @@ from __future__ import annotations
 from typing import Optional
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -21,7 +22,7 @@ def build_user_stats_view(
     """Construit l'interface de l'utilisateur."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("invite")
 
     container.add_item(TextDisplay(
         f"# <:Up:1547703175061180607> Invitations {target.display_name}"

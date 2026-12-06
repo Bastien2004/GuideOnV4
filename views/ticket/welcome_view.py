@@ -4,12 +4,13 @@ views/ticket/welcome_view.py — Message d'accueil + toolbar staff d'un ticket.
 from __future__ import annotations
 
 import discord
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
 from utils.managers import ticket_manager as tm
 
 from views.ticket._helpers import is_staff
+from utils.system_colors import system_container
 
 ADD_PREFIX = "ticket_add:"
 CLOSE_PREFIX = "ticket_close:"
@@ -35,7 +36,7 @@ class WelcomeView(LayoutView):
         self.guild_id = guild_id
 
         if creator_mention:
-            c = Container()
+            c = system_container("ticket")
             ping = f" <@&{ping_role_id}>" if ping_role_id else ""
             c.add_item(TextDisplay(f"# 🎫 Ticket #{ticket_number}{ping}"))
             c.add_item(Separator())
@@ -49,7 +50,7 @@ class WelcomeView(LayoutView):
             self.add_item(c)
 
         # Toolbar staff
-        toolbar = Container()
+        toolbar = system_container("ticket")
         toolbar.add_item(TextDisplay("**🛠️ __ToolBar Staff__ :**"))
         toolbar.add_item(ActionRow(
             AddUserButton(channel_id),

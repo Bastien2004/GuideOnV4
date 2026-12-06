@@ -27,10 +27,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 
 import discord
-from discord.ui import ActionRow, Container, LayoutView, Select, Separator, TextDisplay
+from discord.ui import ActionRow, LayoutView, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.ticket_limits import DEFAULT_PANEL_EMOJI, MAX_SELECT_OPTIONS, WIZARD_TIMEOUT
+from utils.system_colors import system_container
 
 # Signature du callback injecté par l'appelant (panel_edit / panel_delete).
 OnPick = Callable[[discord.Interaction, dict], Awaitable[None]]
@@ -71,7 +72,7 @@ def build_panel_picker_view(
     avant d'appeler cette fonction et gèrent eux-mêmes le cas "aucun panel").
     """
     view = LayoutView(timeout=WIZARD_TIMEOUT)
-    container = Container()
+    container = system_container("ticket")
 
     container.add_item(TextDisplay(f"# {title}"))
     container.add_item(TextDisplay(f"-# {description}"))

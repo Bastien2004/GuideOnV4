@@ -9,12 +9,13 @@ from typing import Awaitable, Callable
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container, warning_container
 from utils.managers.mod_sanction_manager import SanctionError
 from views._components.base_view import BaseLayoutView
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class RevocationConfirmView(BaseLayoutView):
 
     def _build(self) -> None:
         self.clear_items()
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay(f"# {self._title}"))
         container.add_item(Separator())
 

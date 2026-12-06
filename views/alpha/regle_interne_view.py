@@ -4,7 +4,8 @@ views/alpha/regle_interne_view.py — Règles internes du serveur Alpha.
 
 from __future__ import annotations
 
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 # ============================================================
 # 🧩 Construction de la view
@@ -13,7 +14,7 @@ from discord.ui import Container, LayoutView, Separator, TextDisplay
 def build_regle_interne_view() -> LayoutView:
     """Construction de la view."""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("partner")
 
     c.add_item(TextDisplay("# <:Alpha:1500414179650048070> Les Règles Internes du Alpha"))
     c.add_item(Separator())

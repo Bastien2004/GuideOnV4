@@ -5,9 +5,10 @@ views/info/info_view.py — Présentation du bot GuideON
 from __future__ import annotations
 
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.settings import settings
+from utils.system_colors import system_container
 
 COMMUNITY_INVITE_URL = "https://discord.com/invite/p22xkCPDnq"
 LIEN = settings.website_url
@@ -19,7 +20,7 @@ LIEN = settings.website_url
 def build_info_view() -> LayoutView:
     """Construction de la view."""
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("utils")
 
     container.add_item(TextDisplay("# <:GuideON:1490361480980332676> __GuideOn — Bot Discord__"))
     container.add_item(Separator())

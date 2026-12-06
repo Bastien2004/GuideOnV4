@@ -5,9 +5,10 @@ cogs/dev/debug_cmd.py — même traitement que views/dev/nota_debug_view.py.
 
 from __future__ import annotations
 
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.command_debug import CommandDebugInfo
+from utils.system_colors import system_container
 
 # ============================================================
 # 🧩 Construction de la vue
@@ -16,7 +17,7 @@ from utils.command_debug import CommandDebugInfo
 def build_debug_cmd_view(info: CommandDebugInfo) -> LayoutView:
     """Construction de la view."""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("dev")
 
     c.add_item(TextDisplay("# 🔍 Debug Commande"))
     c.add_item(Separator())

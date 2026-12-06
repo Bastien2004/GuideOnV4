@@ -9,9 +9,10 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
 
 from utils.db.models.giveaway import ENTRY_MODE_BUTTON
+from utils.system_colors import system_container
 
 JOIN_CUSTOM_ID_PREFIX = "giveaway:join:"
 
@@ -54,7 +55,7 @@ def build_giveaway_panel(giveaway_data: dict, guild: Optional[discord.Guild] = N
     """Construit le panneau public du giveaway."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("giveaway")
 
     gid = giveaway_data["id"]
     prize = giveaway_data["prize"]

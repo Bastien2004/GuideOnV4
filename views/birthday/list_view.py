@@ -11,6 +11,7 @@ from discord.ui import Container, Separator, TextDisplay
 
 from utils.managers.birthday_manager import compute_age
 from views._components.paginated_view import PaginatedView
+from utils.system_colors import system_container
 
 MONTHS_FR = {
     1: "janvier", 2: "février", 3: "mars", 4: "avril", 5: "mai", 6: "juin",
@@ -45,7 +46,7 @@ class BirthdayListView(PaginatedView):
         super().__init__(items_with_rank, per_page=per_page, owner_id=owner_id)
 
     def build_page_container(self, page_items: list) -> Container:
-        container = Container()
+        container = system_container("birthday")
         container.add_item(TextDisplay("# 🎂 Anniversaires à venir"))
         container.add_item(Separator())
 

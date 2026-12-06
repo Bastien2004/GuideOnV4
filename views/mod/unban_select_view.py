@@ -18,6 +18,7 @@ from utils.container_universel import error_container
 from utils.managers.mod_sanction_manager import unban as apply_unban
 from views._components.paginated_view import PaginatedView
 from views.mod._revocation_common import RevocationConfirmView
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class UnbanSelectView(PaginatedView):
         super().__init__(entries, per_page=25, owner_id=moderator_id, timeout=300)
 
     def build_page_container(self, page_items: list[dict]) -> Container:
-        container = Container()
+        container = system_container("mod")
         container.add_item(TextDisplay("# 🔓 Débannir un membre"))
         container.add_item(TextDisplay(f"-# {len(self.items)} membre(s) banni(s) au total"))
         container.add_item(Separator())

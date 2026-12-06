@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Separator, TextDisplay
+from utils.system_colors import system_container
 
 GUILDS_PER_PAGE = 10
 
@@ -23,7 +24,7 @@ def build_stat_server_view(bot: discord.Client, page: int = 0) -> LayoutView:
     view = LayoutView(timeout=180)
 
     # ── Header : stats globales ──────────────────────────────
-    c_header = Container()
+    c_header = system_container("dev")
     c_header.add_item(TextDisplay("# 📊 Statistiques GuideOn"))
     c_header.add_item(Separator())
     c_header.add_item(TextDisplay(
@@ -35,7 +36,7 @@ def build_stat_server_view(bot: discord.Client, page: int = 0) -> LayoutView:
     view.add_item(c_header)
 
     # ── Liste des serveurs ────────────────────────────────────
-    c_list = Container()
+    c_list = system_container("dev")
     c_list.add_item(TextDisplay("## 🗂️ Liste des serveurs"))
     c_list.add_item(Separator())
 

@@ -6,7 +6,7 @@ import logging
 
 import discord
 from discord import app_commands, Interaction, ButtonStyle, MediaGalleryItem
-from discord.ui import LayoutView, Container, TextDisplay, Button, Separator, Section, ActionRow, MediaGallery
+from discord.ui import LayoutView, TextDisplay, Button, Separator, Section, ActionRow, MediaGallery
 
 from utils.control_admin import verifier_commande
 from utils.botbancmd import verifier_ban_utilisateur
@@ -16,6 +16,7 @@ from utils.container_universel import error_container
 from utils.error_handler import handle_app_command_error
 
 from utils.fullskin import get_all_skins
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ log = logging.getLogger(__name__)
 async def create_skin_view(pseudo: str, mode: str = "corps_3d") -> LayoutView:
 
     view = LayoutView(timeout=1000)
-    container = Container()
+    container = system_container("ng")
     skins = get_all_skins(pseudo)
 
     titles = {

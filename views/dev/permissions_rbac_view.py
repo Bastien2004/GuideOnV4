@@ -32,6 +32,7 @@ from utils.container_universel import error_container, warning_container
 from utils.managers import permission_rbac_manager as rbac
 from views._components.base_view import BaseLayoutView
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ async def build_home_view(
     categories = await rbac.list_categories()
 
     view = BaseLayoutView(owner_id=author_id, timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     # ── Header ──────────────────────────────────────────
     container.add_item(TextDisplay("# 🔐 Permissions du bot"))
@@ -196,7 +197,7 @@ async def build_category_view(
     grades = await rbac.list_grades(category_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     # ── Header ──────────────────────────────────────────
     header = f"# 📁 {category.display_name}"
@@ -415,7 +416,7 @@ async def build_grade_view(
     full_slug = f"{category.slug}.{grade.slug}"
 
     view = BaseLayoutView(owner_id=author_id, timeout=VIEW_TIMEOUT)
-    container = Container()
+    container = system_container("dev")
 
     # ── Header ──────────────────────────────────────────
     header = f"# 🎖️ {grade.display_name}"
@@ -787,7 +788,7 @@ def _build_confirm_view(
     """Vue de confirmation intégrée (remplace la vue actuelle via edit_message)."""
 
     view = BaseLayoutView(owner_id=author_id, timeout=120)
-    container = Container()
+    container = system_container("dev")
     container.add_item(TextDisplay(title))
     container.add_item(Separator())
     container.add_item(TextDisplay(body))
@@ -811,7 +812,7 @@ def _build_grade_select_view(
     """Vue transitoire avec un Select + bouton Retour."""
 
     view = BaseLayoutView(owner_id=author_id, timeout=120)
-    container = Container()
+    container = system_container("dev")
     container.add_item(TextDisplay(title))
     container.add_item(Separator())
     container.add_item(TextDisplay(body))

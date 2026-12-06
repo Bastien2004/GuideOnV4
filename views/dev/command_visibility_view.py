@@ -9,9 +9,10 @@ sans aucun composant interactif.
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.discord_command_permissions import CommandVisibilityReport
+from utils.system_colors import system_container
 
 _MAX_OVERWRITES_SHOWN = 8  # évite de dépasser la limite de caractères d'un TextDisplay sur un serveur très configuré
 
@@ -27,7 +28,7 @@ def _verdict_badge(visible: bool | None) -> str:
 def build_command_visibility_view(report: CommandVisibilityReport) -> LayoutView:
     """Construction de la view."""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("dev")
 
     guild = report.guild
     member = report.member

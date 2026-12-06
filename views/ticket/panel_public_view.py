@@ -9,7 +9,7 @@ import time
 
 import discord
 from discord import MediaGalleryItem
-from discord.ui import ActionRow, Button, Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, MediaGallery, Separator, TextDisplay
 
 from utils.boutique.gold_manager import is_gold
 from utils.boutique.vip_manager import is_vip
@@ -26,6 +26,7 @@ from utils.ticket_limits import (
     TICKET_RAISON_MAX_LENGTH,
 )
 from views.ticket._helpers import pick_ticket_category
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -49,14 +50,17 @@ class PanelPublicView(LayoutView):
         message: str = "",
         emoji: str | None = None,
         image_url: str | None = None,
+        image_attachment: str | None = None,
     ):
+        """image_attachment : nom de la pièce jointe recadrée envoyée avec le
+        message (cf. panel_banner) ; sinon l'image est affichée depuis image_url."""
         super().__init__(timeout=None)
         self.panel_id = panel_id
         self.guild_id = guild_id
 
         panel_emoji = emoji or DEFAULT_PANEL_EMOJI
 
-        container = Container()
+        container = system_container("ticket")
         if title:
             container.add_item(TextDisplay(f"# {panel_emoji} {title}"))
             container.add_item(Separator())
@@ -64,7 +68,8 @@ class PanelPublicView(LayoutView):
             container.add_item(TextDisplay(message))
             container.add_item(Separator())
         if image_url:
-            container.add_item(MediaGallery(MediaGalleryItem(media=image_url)))
+            media = f"attachment://{image_attachment}" if image_attachment else image_url
+            container.add_item(MediaGallery(MediaGalleryItem(media=media)))
             container.add_item(Separator())
 
         row = ActionRow(OpenTicketButton(panel_id, emoji=panel_emoji))
@@ -82,6 +87,45 @@ class PanelPublicView(LayoutView):
             emoji=panel.get("panel_emoji"),
             image_url=panel.get("panel_image_url"),
         )
+
+
+PANEL_BANNER_STEM = "panel"
+
+
+async def panel_banner(image_url: str | None) -> tuple[str | None, list[discord.File]]:
+    """(nom de la pièce jointe, [fichier]) pour l'image recadrée en bandeau 8:1.
+
+    (None, []) sans image ou si le recadrage échoue : l'image d'origine est
+    alors affichée depuis son lien, comme avant.
+    """
+    if not image_url:
+        return None, []
+    from utils.image_banner import banner_file, banner_from_url
+    banner = await banner_from_url(image_url)
+    if banner is None:
+        return None, []
+    f = banner_file(banner, PANEL_BANNER_STEM)
+    return f.filename, [f]
+
+
+async def send_or_edit_panel(channel, view_kwargs: dict, message_id: int | None):
+    """Poste le panel (ou modifie l'ancien message) avec son bandeau recadré.
+
+    À la modification, les pièces jointes sont REMPLACÉES (nouvelle image, ou
+    plus d'image). Lève discord.HTTPException si Discord refuse l'envoi.
+    """
+    name, files = await panel_banner(view_kwargs.get("image_url"))
+    view = PanelPublicView(**view_kwargs, image_attachment=name)
+    if message_id:
+        try:
+            msg = await channel.fetch_message(message_id)
+            await msg.edit(view=view, attachments=files)
+            return msg, view
+        except discord.HTTPException:
+            name, files = await panel_banner(view_kwargs.get("image_url"))  # fichiers déjà lus : on les refait
+            view = PanelPublicView(**view_kwargs, image_attachment=name)
+    msg = await channel.send(view=view, files=files)
+    return msg, view
 
 
 class OpenTicketButton(Button):

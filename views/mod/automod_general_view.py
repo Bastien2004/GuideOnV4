@@ -17,13 +17,14 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, RoleSelect, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, RoleSelect, Section, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
 from utils.managers import mod_automod_general_manager as mgr
 from utils.settings import settings
 from views._components.channel_select import ChannelSelect
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ async def create_automod_general_view(
     cfg = await mgr.load_general(guild_id)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     container.add_item(TextDisplay("# <:parametre:1495444004328706059> Paramètres Automod"))
     container.add_item(Separator())

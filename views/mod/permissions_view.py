@@ -9,7 +9,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -17,6 +17,7 @@ from utils.managers.mod_permission_manager import PERMISSION_KEYS, get_all_for_g
 
 from views._components.base_view import BaseLayoutView
 from views._components.role_select import RoleSelect
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ async def create_permissions_view(guild_id: int, bot, author_id: Optional[int] =
     all_roles = await get_all_for_guild(guild_id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     container.add_item(TextDisplay("# <:erreur_cad:1495446243957018684> Permissions /mod"))
     container.add_item(Separator())
@@ -175,7 +176,7 @@ def _cb_edit_roles(guild_id, bot, author_id, key: str):
         )
 
         edit_view = BaseLayoutView(owner_id=author_id, timeout=300)
-        edit_container = Container()
+        edit_container = system_container("mod")
         edit_container.add_item(TextDisplay(
             f"### 🔐 {label}\n-# Sélectionnez les rôles autorisés (aucun = Administrateur uniquement)."
         ))

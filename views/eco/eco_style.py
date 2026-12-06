@@ -17,8 +17,9 @@ from discord.ui import Container, LayoutView
 
 from utils.container_universel import info_container as _info_container
 from utils.container_universel import success_container as _success_container
+from utils.system_colors import colour as _system_colour
 
-ECO_COLOR = discord.Colour(0x57F287)
+ECO_COLOR = _system_colour("eco")  # #57F287 (cf. utils/system_colors.py)
 
 
 def eco_container(*children, **kwargs) -> Container:

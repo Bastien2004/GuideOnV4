@@ -11,6 +11,7 @@ from discord.ui import ActionRow, Button, Container, Select, Separator, TextDisp
 from utils.managers.exp_manager import LEVEL_TIERS, MAX_LEVEL
 from utils.settings import settings
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -76,7 +77,7 @@ class ExpInfoView(BaseLayoutView):
         return btn
 
     def _build_home(self) -> Container:
-        container = Container()
+        container = system_container("exp")
         container.add_item(TextDisplay("# <:analyser:1495446292963528798> Système d'expérience"))
         container.add_item(Separator())
 
@@ -101,7 +102,7 @@ class ExpInfoView(BaseLayoutView):
         return container
 
     def _build_gains(self) -> Container:
-        container = Container()
+        container = system_container("exp")
         container.add_item(TextDisplay("# <:Up:1547703175061180607> Les gains d'exp"))
         container.add_item(Separator())
 
@@ -142,7 +143,7 @@ class ExpInfoView(BaseLayoutView):
 
 
     def _build_paliers(self) -> Container:
-        container = Container()
+        container = system_container("exp")
         container.add_item(TextDisplay("# <:AI:1547703102273093633> Les paliers"))
         container.add_item(Separator())
 
@@ -158,7 +159,7 @@ class ExpInfoView(BaseLayoutView):
         return container
 
     def _build_commandes(self) -> Container:
-        container = Container()
+        container = system_container("exp")
         container.add_item(TextDisplay("# <:programme:1539608621833527418> Les commandes"))
         container.add_item(Separator())
 

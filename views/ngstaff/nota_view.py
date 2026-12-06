@@ -9,8 +9,9 @@ from __future__ import annotations
 import discord
 from discord import ButtonStyle
 from discord.ui import (
-    ActionRow, Button, Container, LayoutView, Separator, TextDisplay,
+    ActionRow, Button, LayoutView, Separator, TextDisplay,
 )
+from utils.system_colors import system_container
 
 
 def build_presence_view(
@@ -37,14 +38,14 @@ def build_presence_view(
 
     # ── Header ──────────────────────────────────────────────
     ping = f"<@&{operator_role_id}> " if operator_role_id else ""
-    c_header = Container()
+    c_header = system_container("ng")
     c_header.add_item(TextDisplay("## <:Alpha:1500414179650048070> Système de Notations"))
     c_header.add_item(TextDisplay(f"-# {ping}Confirmez votre disponibilité au plus vite !"))
     c_header.add_item(Separator())
     view.add_item(c_header)
 
     # ── Listes ──────────────────────────────────────────────
-    c_ops = Container()
+    c_ops = system_container("ng")
     lines = ["### ✅ __Opérateurs Disponibles__"]
     if present:
         lines += [
@@ -66,7 +67,7 @@ def build_presence_view(
     view.add_item(c_ops)
 
     # ── Bouton toggle ────────────────────────────────────────
-    c_btn = Container()
+    c_btn = system_container("ng")
     c_btn.add_item(ActionRow(Button(
         label="Vote fermé" if deadline_passed else "Je suis présent",
         style=ButtonStyle.secondary if deadline_passed else ButtonStyle.success,
@@ -94,14 +95,14 @@ def build_public_nota_view(
     view = LayoutView(timeout=None)
 
     # ── Header ──────────────────────────────────────────────
-    c_header = Container()
+    c_header = system_container("ng")
     ping = f"<@&{role_id}>\n" if role_id else ""
     c_header.add_item(TextDisplay(f"{ping}# 🗺️ Semaine de Notation — {week_date}"))
     c_header.add_item(Separator())
     view.add_item(c_header)
 
     # ── Répartition ──────────────────────────────────────────
-    c_ranges = Container()
+    c_ranges = system_container("ng")
     if assignments:
         lines = []
         for start, end, discord_id in assignments:
@@ -116,7 +117,7 @@ def build_public_nota_view(
     view.add_item(c_ranges)
 
     # ── Instructions ─────────────────────────────────────────
-    c_info = Container()
+    c_info = system_container("ng")
     c_info.add_item(TextDisplay(
         "📌 Consultez les messages épinglés pour connaître le numéro de votre pays.\n"
         "-# Pour toute réclamation, contactez le staff qui vous a noté."
@@ -127,7 +128,7 @@ def build_public_nota_view(
 
     # ── Bouton lien (optionnel) ──────────────────────────────
     if url_country_lookup:
-        c_btn = Container()
+        c_btn = system_container("ng")
         c_btn.add_item(ActionRow(Button(
             label="Voir le numéro de mon pays",
             style=ButtonStyle.link,

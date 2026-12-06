@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import discord
 from discord.ext import commands
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.automod import antispam_msg_buffer, recidive_tracker
 from utils.automod.detectors import (
@@ -40,6 +40,7 @@ from utils.managers import (
     ticket_manager as ticket_mgr,
 )
 from views.mod.automod_alert_view import build_alert_container
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -527,7 +528,7 @@ class ModAutomodListener(commands.Cog):
         """Container V2 posté dans le salon d'origine, auto-delete 8s."""
 
         view = LayoutView(timeout=None)
-        c = Container()
+        c = system_container("mod")
         body = f"{author.mention}\n{user_msg}"
 
         if is_recidive:
@@ -555,7 +556,7 @@ class ModAutomodListener(commands.Cog):
         """Envoi un message privé à l'utilisateur."""
 
         view = LayoutView(timeout=None)
-        c = Container()
+        c = system_container("mod")
         c.add_item(TextDisplay(f"# {emoji} {system_display}"))
         c.add_item(Separator())
         body = (
@@ -581,7 +582,7 @@ class ModAutomodListener(commands.Cog):
         """Envoi log staff pour la première infraction."""
 
         view = LayoutView(timeout=None)
-        c = Container()
+        c = system_container("mod")
         c.add_item(TextDisplay(f"# <:sanctionner:1495444382587949086> Alerte automod · {system_display}\n"))
         c.add_item(Separator())
         body = (

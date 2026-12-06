@@ -9,7 +9,7 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Separator, TextDisplay
 
 from utils.autorole_logic import autorole_role_problem
 from utils.boutique.gold_manager import is_gold, send_gold_error
@@ -19,6 +19,7 @@ from utils.managers.autorole_manager import load_autorole_config, save_autorole_
 from views._components.select_page import SelectPageView
 
 from utils.settings import settings
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ async def create_autorole_view(guild_id: int, bot, author_id: Optional[int] = No
     gold = is_gold(guild_id)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("config")
 
     container.add_item(TextDisplay("# 🎭 Configuration Auto-rôle"))
     container.add_item(Separator())

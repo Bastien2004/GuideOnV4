@@ -8,11 +8,12 @@ from datetime import timedelta
 
 import discord
 from discord import ButtonStyle, SelectOption
-from discord.ui import ActionRow, Button, Container, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, Section, Select, Separator, TextDisplay
 
 from utils.datetime_utils import format_duration
 from utils.uptime import uptime_seconds
 from views._components.base_view import BaseLayoutView
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -285,7 +286,7 @@ class WikiHomeView(BaseLayoutView):
         bot = self.bot
         total_cmds = sum(len(c["commands"]) for c in CATEGORIES.values())
 
-        c = Container()
+        c = system_container("utils")
         c.add_item(TextDisplay("# 📖 Wiki GuideOn"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -352,7 +353,7 @@ class WikiCategoryView(BaseLayoutView):
         page = max(0, min(self.page, total_pages - 1))
         page_cmds = cmds[page * COMMANDS_PER_PAGE:(page + 1) * COMMANDS_PER_PAGE]
 
-        c = Container()
+        c = system_container("utils")
         avail_tag = "" if cat["available"] else " *(Bientôt disponible)*"
         c.add_item(TextDisplay(f"# {cat['emoji']} {cat['name']}{avail_tag}"))
         c.add_item(Separator())
@@ -428,7 +429,7 @@ class WikiSupportView(BaseLayoutView):
         self._build()
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("utils")
         c.add_item(TextDisplay("# 💬 Support GuideON"))
         c.add_item(Separator())
 
@@ -460,7 +461,7 @@ class WikipartnerView(BaseLayoutView):
         self._build()
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("utils")
         c.add_item(TextDisplay("# 🤝 Partenaire GuideOn"))
         c.add_item(Separator())
 

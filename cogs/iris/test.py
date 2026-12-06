@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import discord
 from discord import app_commands, Interaction
-from discord.ui import LayoutView, Container, TextDisplay, Separator
+from discord.ui import LayoutView, TextDisplay, Separator
 
 from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
@@ -14,6 +14,7 @@ from utils.track_commande import tracker_commande
 
 from utils.error_handler import handle_app_command_error
 from utils.perm_check import has_grade_check
+from utils.system_colors import system_container
 
 
 # ============================================================
@@ -23,7 +24,7 @@ from utils.perm_check import has_grade_check
 def build_test_view() -> LayoutView:
     view = LayoutView(timeout=None)
 
-    c = Container()
+    c = system_container("partner")
     c.add_item(TextDisplay("# 🧪 Test réussi"))
     c.add_item(Separator())
     c.add_item(TextDisplay("La commande **`/iris test`** fonctionne correctement."))

@@ -9,13 +9,14 @@ from typing import Optional
 
 import discord
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import ActionRow, Button, Container, LayoutView, Section, Select, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, Section, Select, Separator, TextDisplay
 
 from utils.container_universel import error_container, warning_container
 from utils.perm_admin import is_admin
 from utils.managers import mod_automod_antilink_manager as mgr
 from utils.settings import settings
 from views._components.text_modal import TextModal
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ async def create_automod_antilink_view(guild_id: int, bot, author_id: Optional[i
     enabled = cfg.get("enabled", False)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     # Header
     container.add_item(TextDisplay("# <:fichier_i:1539608464324567040> Système Anti Link"))
@@ -104,7 +105,7 @@ async def create_automod_antilink_extensions_view(guild_id: int, bot, author_id:
     extensions = await mgr.list_extensions(guild_id)
 
     view = LayoutView(timeout=600)
-    container = Container()
+    container = system_container("mod")
 
     # Header
     container.add_item(TextDisplay("# 📋 Extensions bloquées"))
@@ -319,7 +320,7 @@ def _cb_clear_extensions(guild_id, bot, author_id):
 
 def _build_clear_confirm(guild_id, bot, author_id, *, count: int) -> LayoutView:
     view = LayoutView(timeout=120)
-    c = Container()
+    c = system_container("mod")
     c.add_item(TextDisplay("# 🗑️ Vider la liste des extensions bloquées ?"))
     c.add_item(Separator())
     c.add_item(TextDisplay(

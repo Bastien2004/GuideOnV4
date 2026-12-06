@@ -5,7 +5,8 @@ views/exp/levelup_view.py — Annonce de passage de niveau.
 from __future__ import annotations
 
 import discord
-from discord.ui import Container, LayoutView, Section, Separator, TextDisplay, Thumbnail
+from discord.ui import LayoutView, Section, Separator, TextDisplay, Thumbnail
+from utils.system_colors import system_container
 
 
 def _avatar_url(member: discord.Member) -> str:
@@ -17,7 +18,7 @@ def build_levelup_view(member: discord.Member, new_level: int, tier: str, *, tie
     """Construit l'annonce de level-up avec avatar."""
 
     view = LayoutView(timeout=None)
-    container = Container()
+    container = system_container("exp")
 
     header = "## 🏔️ Nouveau palier atteint !" if tier_changed else "## 🎉 Level Up !"
     

@@ -12,11 +12,12 @@ import json
 import logging
 
 import discord
-from discord.ui import Container, File, LayoutView, Separator, TextDisplay
+from discord.ui import File, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
 from utils.managers import ticket_manager as tm
 from utils.ticket_limits import DELETE_DELAY_SECONDS, TRANSCRIPT_HISTORY_LIMIT
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -201,7 +202,7 @@ async def do_delete_ticket(interaction: discord.Interaction, channel: discord.Te
                 # 2026-10-16 — « ne pas afficher les fichiers, juste un
                 # bouton télécharger sur une interface moderne »).
                 log_view = LayoutView(timeout=None)
-                lc = Container()
+                lc = system_container("ticket")
                 lc.add_item(TextDisplay(f"# 📄 Transcript — Ticket #{ticket.get('ticket_number')}"))
                 lc.add_item(Separator())
                 lc.add_item(TextDisplay(

@@ -8,7 +8,8 @@ import os
 
 import discord
 from discord import MediaGalleryItem
-from discord.ui import Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Separator, TextDisplay
+from utils.system_colors import system_container
 
 # ============================================================
 # 📁 Fichiers attachés
@@ -42,7 +43,7 @@ def build_nous_rejoindre_view(files: list[discord.File], role_to_ping: int | Non
     ping_str = f" | <@&{role_to_ping}>" if role_to_ping else ""
     view = LayoutView(timeout=None)
 
-    c1 = Container()
+    c1 = system_container("partner")
     c1.add_item(TextDisplay(f"# <:alpha:1496906799612428368> Nous rejoindre — Serveur Alpha{ping_str}"))
     c1.add_item(Separator())
     c1.add_item(TextDisplay(
@@ -55,7 +56,7 @@ def build_nous_rejoindre_view(files: list[discord.File], role_to_ping: int | Non
         c1.add_item(MediaGallery(MediaGalleryItem("attachment://join_alpha.webp")))
     view.add_item(c1)
 
-    c2 = Container()
+    c2 = system_container("partner")
     c2.add_item(TextDisplay(
         "## 🧭 __Étapes pour rejoindre le serveur__ :\n\n"
         "### 1. __Joueurs PS/xBox/Switch__ 🎮\n"
@@ -85,7 +86,7 @@ def build_nous_rejoindre_view(files: list[discord.File], role_to_ping: int | Non
     c2.add_item(Separator())
     view.add_item(c2)
 
-    c3 = Container()
+    c3 = system_container("partner")
     c3.add_item(TextDisplay(
         "### 2. __Joueurs PC et Téléphone (iOS & Android)__ 💻\n"
         "Tu devras posséder le jeu **Minecraft Bedrock** ainsi qu'un **compte Microsoft** valide et un accès stable à **internet**. "
@@ -103,7 +104,7 @@ def build_nous_rejoindre_view(files: list[discord.File], role_to_ping: int | Non
     c3.add_item(Separator())
     view.add_item(c3)
 
-    c4 = Container()
+    c4 = system_container("partner")
     c4.add_item(TextDisplay("## 🐛 __Erreurs fréquentes__ :"))
     c4.add_item(Separator())
     c4.add_item(TextDisplay(

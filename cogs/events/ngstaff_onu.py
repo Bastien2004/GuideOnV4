@@ -12,13 +12,14 @@ import logging
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from discord.ui import Container, LayoutView, MediaGallery, Section, Separator, TextDisplay
+from discord.ui import LayoutView, MediaGallery, Section, Separator, TextDisplay
 from discord import MediaGalleryItem
 
 from utils.managers.ng_onu_manager import list_all_onu_configs, get_onu_ping_members
 from utils.managers.ng_server_manager import get_server_by_name
 from utils.ng_server_display import get_server_emoji
 from utils.db.models.ng_onu_config import JOURS_LABELS
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -169,7 +170,7 @@ class NGSTAFF_ONUListener(commands.Cog):
         ping = f"<@&{cfg['role_id']}> " if cfg.get("role_id") else ""
 
         view = LayoutView(timeout=None)
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"# 🌐 ONU {display_name} | {ping}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(
@@ -217,7 +218,7 @@ class NGSTAFF_ONUListener(commands.Cog):
         ping = f"<@&{cfg['role_id']}> " if cfg.get("role_id") else ""
 
         view = LayoutView(timeout=None)
-        c = Container()
+        c = system_container("ng")
         c.add_item(TextDisplay(f"# 🌐 Début de l'ONU {display_name} | {ping}"))
         c.add_item(Separator())
         c.add_item(TextDisplay(

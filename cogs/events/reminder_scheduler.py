@@ -20,10 +20,11 @@ import logging
 
 import discord
 from discord.ext import commands, tasks
-from discord.ui import Container, LayoutView, Separator, TextDisplay
+from discord.ui import LayoutView, Separator, TextDisplay
 
 from utils.datetime_utils import now_utc
 from utils.managers.reminder_manager import delete_reminder, get_due_reminders
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ CHECK_INTERVAL_SECONDS = 30
 def _build_reminder_message(reminder: dict, *, fallback_used: bool = False) -> LayoutView:
     """Container V2 envoyé au déclenchement du rappel."""
     view = LayoutView(timeout=None)
-    c = Container()
+    c = system_container("utils")
     c.add_item(TextDisplay(f"# ⏰ Rappel — <@{reminder['user_id']}>"))
     c.add_item(Separator())
     c.add_item(TextDisplay(reminder["message"]))

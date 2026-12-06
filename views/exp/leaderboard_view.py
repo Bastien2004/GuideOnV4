@@ -19,6 +19,7 @@ from discord.ui import Container, Separator, TextDisplay
 
 from utils.managers.exp_manager import level_progress
 from views._components.paginated_view import PaginatedView
+from utils.system_colors import system_container
 
 # ============================================================
 # 😂 Emojis
@@ -59,7 +60,7 @@ class ExpLeaderboardView(PaginatedView):
         super().__init__(items_with_rank, per_page=per_page, owner_id=owner_id)
 
     def build_page_container(self, page_items: list) -> Container:
-        container = Container()
+        container = system_container("exp")
 
         container.add_item(TextDisplay(
             f"# {EMOJI_TROPHEE} Classement d'expérience\n-# {self.guild.name}"

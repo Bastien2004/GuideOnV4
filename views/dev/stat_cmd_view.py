@@ -11,9 +11,10 @@ import io
 import discord
 import matplotlib.pyplot as plt
 from discord import ButtonStyle, Interaction, MediaGalleryItem
-from discord.ui import ActionRow, Button, Container, LayoutView, MediaGallery, Separator, TextDisplay
+from discord.ui import ActionRow, Button, LayoutView, MediaGallery, Separator, TextDisplay
 
 from utils.managers.command_stats_manager import get_daily_series, get_grand_total, get_podium, get_totals_by_command
+from utils.system_colors import system_container
 
 COMMANDS_PER_PAGE = 15
 GRAPH_BG = "#23272a"
@@ -107,7 +108,7 @@ async def build_stat_cmd_view(
     view = _StatCmdView(owner_id)
 
     # ── Header + podium ───────────────────────────────────────
-    c_header = Container()
+    c_header = system_container("dev")
     c_header.add_item(TextDisplay("# 📊 Statistiques de commandes"))
     c_header.add_item(Separator())
     c_header.add_item(TextDisplay(f"**Total d'utilisations (toutes commandes) :** `{grand_total}`"))
@@ -124,7 +125,7 @@ async def build_stat_cmd_view(
     view.add_item(c_header)
 
     # ── Graphique ──────────────────────────────────────────────
-    c_graph = Container()
+    c_graph = system_container("dev")
     c_graph.add_item(TextDisplay(f"## 📈 Évolution — {window_days} derniers jours"))
     c_graph.add_item(Separator())
     c_graph.add_item(MediaGallery(MediaGalleryItem("attachment://stat_cmd_graph.png")))
@@ -148,7 +149,7 @@ async def build_stat_cmd_view(
     view.add_item(c_graph)
 
     # ── Liste paginée ──────────────────────────────────────────
-    c_list = Container()
+    c_list = system_container("dev")
     c_list.add_item(TextDisplay("## 🗂️ Détail par commande"))
     c_list.add_item(Separator())
 

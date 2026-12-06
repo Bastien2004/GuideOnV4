@@ -9,10 +9,11 @@ from typing import Tuple
 
 import discord
 from discord import ButtonStyle, Interaction, MediaGalleryItem
-from discord.ui import ActionRow, Button, Container, MediaGallery, Separator, TextDisplay
+from discord.ui import ActionRow, Button, MediaGallery, Separator, TextDisplay
 
 from views._components.base_view import BaseLayoutView
 from views.qr._shared import FILENAME, generate_qr_bytes, truncate
+from utils.system_colors import system_container
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ class QRGenerateResultView(BaseLayoutView):
         self._build()
 
     def _build(self) -> None:
-        c = Container()
+        c = system_container("utils")
         c.add_item(TextDisplay("# 🔳 QR code généré"))
         c.add_item(Separator())
 
