@@ -264,15 +264,15 @@ class EcoShopView(BaseLayoutView):
         lines = [f"`💰` **Prix** : {money(item['price'], cfg)}"]
         cond = item_conditions(item)
         if cond:
-            lines.append("`📋` " + " | ".join(cond))
-            
+            lines.append("`📋` " + "(".join(cond) + ")")
+
         if problem is None:
             note = _boost_note(item, self.last_daily_at)
             if note:
                 lines.append(note)
         else:
             lines.append(f"\n{EMOJI_ERREUR} {problem}")
-        c.add_item(TextDisplay("\n".join(lines)))
+        c.add_item(TextDisplay("".join(lines)))
         c.add_item(Separator())
 
         buy = Button(label="Acheter", style=ButtonStyle.success, emoji=EMOJI_VALIDER, disabled=problem is not None)

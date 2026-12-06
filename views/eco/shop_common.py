@@ -52,7 +52,7 @@ def boost_label(target: Optional[str]) -> str:
 def item_conditions(item: dict) -> list[str]:
     parts = []
     if item.get("stock") is not None:
-        parts.append("**Épuisé**" if item["stock"] <= 0 else f"Stock : **{item['stock']}**")
+        parts.append("**Épuisé**" if item["stock"] <= 0 else f"**Stock** : **{item['stock']}**")
     if item.get("per_member_limit") is not None:
         parts.append(f"Max **{item['per_member_limit']}** par membre")
     if item.get("required_role_id"):
