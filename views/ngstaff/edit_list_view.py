@@ -49,6 +49,13 @@ obligeait à re-sélectionner le membre) :
   - "Supprimer" retire aussi toutes les attributions de statuts du membre
     (NGStaffStatut n'a pas de FK vers ng_staff, donc restaient orphelines
     en base sinon).
+
+Pseudo Discord (Paul, 2026-12) :
+  - "Modifier → Pseudo" renomme aussi le membre sur Discord
+    (« Préfixe | pseudo », même règle que /ngstaff rank — utils/ng_staff_nick.py).
+  - "🔄 Pseudos Discord" (dashboard) liste les staffs dont le pseudo Discord
+    ne correspond plus à la stafflist (les « oubliés ») et les renomme en
+    une fois après confirmation.
 """
 from __future__ import annotations
 
@@ -77,6 +84,7 @@ from utils.managers.ng_statut_manager import (
 from utils.db.models.staff_grades import GRADES_ORDER, GRADE_LABELS, GRADE_EMOJIS
 from utils.ng_server_display import get_server_display_name
 from utils.ng_staff_display import build_member_badges
+from utils.ng_staff_nick import find_nick_mismatches, rename_staff_member, sync_staff_nick
 from views._components.user_select import UserSelect
 from views._components.text_modal import TextModal
 from utils.system_colors import system_container
@@ -183,12 +191,16 @@ class EditListView(LayoutView):
         btn_add = Button(label="➕ Ajouter", style=ButtonStyle.success, custom_id="el_add")
         btn_mod = Button(label="✏️ Modifier", style=ButtonStyle.primary, custom_id="el_mod")
         btn_del = Button(label="➖ Supprimer", style=ButtonStyle.danger, custom_id="el_del")
+        btn_nick = Button(label="🔄 Pseudos Discord", style=ButtonStyle.secondary, custom_id="el_nick")
         btn_add.callback = self._on_add
         btn_mod.callback = self._on_modify
         btn_del.callback = self._on_remove
+        btn_nick.callback = self._on_nick_sync
 
-        c.add_item(ActionRow(btn_add, btn_mod, btn_del))
-        c.add_item(TextDisplay("-# GuideOn Studio — modifications sans effets rank/derank"))
+        c.add_item(ActionRow(btn_add, btn_mod, btn_del, btn_nick))
+        c.add_item(TextDisplay(
+            "-# GuideOn Studio — sans annonce ni rôle ; seul un changement de pseudo renomme sur Discord"
+        ))
         self.add_item(c)
 
     # ── Navigation ────────────────────────────────────────────
@@ -224,6 +236,11 @@ class EditListView(LayoutView):
                 title="## ➖ Supprimer un membre", on_pick=self._after_select_remove,
             ),
         ))
+
+    async def _on_nick_sync(self, interaction: Interaction) -> None:
+        await interaction.response.defer()
+        view = await _NickSyncView.create(interaction.guild, self.guild_id, self.owner_id, server=self.server)
+        await interaction.edit_original_response(view=view)
 
     def _make_search_handler(self, *, title: str, on_pick):
         """Fabrique le on_results d'un _MemberSearchModal : 1 seule
@@ -867,12 +884,31 @@ class _ModifyOptionsView(LayoutView):
         # peut désormais dépasser la fenêtre de 3s (pagination multi-messages).
         await interaction.response.defer()
         await update_staff_member(self.server, self.data["discord_id"], pseudo_jeu=value.strip())
+
+        # 🏷️ Le pseudo Discord suit le nouveau pseudo (« Préfixe | pseudo »).
+        updated = await get_staff_member(self.server, self.data["discord_id"]) or {
+            **self.data, "pseudo_jeu": value.strip(),
+        }
+        result = await sync_staff_nick(
+            interaction.guild, updated, await list_statut_defs(self.server),
+            reason=f"Edit stafflist {get_server_display_name(self.server)} : nouveau pseudo",
+        )
+
         from utils.managers.ng_stafflist_manager import refresh_staff_message
         await refresh_staff_message(interaction.client, self.guild_id, server=self.server)
         members = await list_staff(self.server)
         await interaction.edit_original_response(
             view=EditListView(self.guild_id, self.owner_id, members, server=self.server)
         )
+        if not result.ok:
+            await interaction.followup.send(
+                view=warning_container(
+                    f"Pseudo **{value.strip()}** enregistré dans la stafflist, mais le renommage Discord "
+                    f"en `{result.nick}` est impossible : {result.error}.\n"
+                    "-# Le bouton **🔄 Pseudos Discord** permet de réessayer plus tard."
+                ),
+                ephemeral=True,
+            )
 
     async def _on_grade(self, interaction: Interaction) -> None:
         await interaction.response.edit_message(
@@ -1145,6 +1181,117 @@ class _NoStatutDefinedView(LayoutView):
 
     async def interaction_check(self, interaction: Interaction) -> bool:
         return interaction.user.id == self.owner_id
+
+    async def _on_back(self, interaction: Interaction) -> None:
+        await _back_to_main(interaction, self.owner_id, self.server)
+
+
+# ════════════════════════════════════════════════════════════
+# 🔄 Sous-vue : Pseudos Discord oubliés
+# ════════════════════════════════════════════════════════════
+
+_NICK_LIST_MAX = 20  # lignes affichées par liste (limite de 4000 caractères par message)
+
+
+def _code(text: str | None) -> str:
+    return f"`{(text or '').replace('`', '')}`" if text else "*(aucun)*"
+
+
+def _lines_with_more(lines: list[str]) -> str:
+    shown = lines[:_NICK_LIST_MAX]
+    if len(lines) > _NICK_LIST_MAX:
+        shown.append(f"-# … et {len(lines) - _NICK_LIST_MAX} autre(s)")
+    return "\n".join(shown)
+
+
+class _NickSyncView(LayoutView):
+    """Liste les staffs dont le pseudo Discord ne suit pas la stafflist, et
+    propose de tous les renommer d'un coup."""
+
+    def __init__(self, guild_id: int, owner_id: int, *, server: str, mismatches: list, absent: list[dict]) -> None:
+        super().__init__(timeout=180)
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        self.server = server
+        self.mismatches = mismatches
+        self.absent = absent
+        self._build()
+
+    @classmethod
+    async def create(cls, guild: discord.Guild, guild_id: int, owner_id: int, *, server: str) -> "_NickSyncView":
+        members = await list_staff(server)
+        mismatches, absent = await find_nick_mismatches(guild, members, await list_statut_defs(server))
+        return cls(guild_id, owner_id, server=server, mismatches=mismatches, absent=absent)
+
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        return interaction.user.id == self.owner_id
+
+    def _build(self) -> None:
+        fixable = [m for m in self.mismatches if not m.blocker]
+        blocked = [m for m in self.mismatches if m.blocker]
+
+        c = system_container("ng")
+        c.add_item(TextDisplay("## 🔄 Pseudos Discord"))
+        c.add_item(Separator())
+
+        if not self.mismatches:
+            c.add_item(TextDisplay("✅ Tous les staffs présents sur le serveur ont le bon pseudo Discord."))
+        if fixable:
+            c.add_item(TextDisplay(
+                f"**{len(fixable)} pseudo(s) à mettre à jour :**\n"
+                + _lines_with_more([f"• <@{m.data['discord_id']}> : {_code(m.current)} → {_code(m.expected)}"
+                                    for m in fixable])
+            ))
+        if blocked:
+            c.add_item(TextDisplay(
+                f"**{len(blocked)} impossible(s) à renommer par le bot :**\n"
+                + _lines_with_more([f"• <@{m.data['discord_id']}> → {_code(m.expected)} — {m.blocker}"
+                                    for m in blocked])
+            ))
+        if self.absent:
+            c.add_item(TextDisplay(
+                f"-# {len(self.absent)} membre(s) de la stafflist ne sont plus sur le serveur : "
+                + ", ".join(f"**{a['pseudo_jeu']}**" for a in self.absent[:_NICK_LIST_MAX])
+                + (" …" if len(self.absent) > _NICK_LIST_MAX else "")
+            ))
+        c.add_item(Separator())
+
+        buttons = []
+        if fixable:
+            btn_go = Button(label=f"✅ Renommer ({len(fixable)})", style=ButtonStyle.success, custom_id="ns_go")
+            btn_go.callback = self._on_apply
+            buttons.append(btn_go)
+        btn_back = Button(label="↩️ Retour", style=ButtonStyle.secondary, custom_id="ns_back")
+        btn_back.callback = self._on_back
+        buttons.append(btn_back)
+        c.add_item(ActionRow(*buttons))
+        c.add_item(TextDisplay("-# GuideOn Studio — format : Préfixe | pseudo (comme /ngstaff rank)"))
+        self.add_item(c)
+
+    async def _on_apply(self, interaction: Interaction) -> None:
+        await interaction.response.defer()
+        reason = f"Synchro pseudos stafflist {get_server_display_name(self.server)}"
+        done, failed = 0, []
+        for m in self.mismatches:
+            if m.blocker:
+                continue
+            result = await rename_staff_member(m.member, m.expected, reason=reason)
+            if result.ok:
+                done += 1
+            else:
+                failed.append(f"• <@{m.data['discord_id']}> → {_code(m.expected)} — {result.error}")
+        log.info("[EDIT STAFFLIST] %s : synchro pseudos — %d renommé(s), %d échec(s)", self.server, done, len(failed))
+
+        # Écran rafraîchi (il ne reste que les cas bloqués / en échec).
+        await interaction.edit_original_response(
+            view=await _NickSyncView.create(interaction.guild, self.guild_id, self.owner_id, server=self.server)
+        )
+        msg = f"**{done}** pseudo(s) Discord mis à jour."
+        if failed:
+            msg += f"\n\n**{len(failed)} échec(s) :**\n" + _lines_with_more(failed)
+        await interaction.followup.send(
+            view=(warning_container(msg) if failed else success_container(msg)), ephemeral=True,
+        )
 
     async def _on_back(self, interaction: Interaction) -> None:
         await _back_to_main(interaction, self.owner_id, self.server)

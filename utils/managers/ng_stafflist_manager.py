@@ -83,6 +83,10 @@ MESSAGE_KEY = "stafflist"
 # rien).
 _guild_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
+# La stafflist affiche chaque membre en <@id> : affichage seulement, personne
+# n'est notifié (Paul, 2026-12), ni à l'envoi ni à l'édition.
+NO_PINGS = discord.AllowedMentions.none()
+
 
 async def sync_stafflist_messages(
     channel: discord.abc.Messageable,
@@ -162,11 +166,11 @@ async def _sync_stafflist_messages_locked(
                 await clear_alpha_message(guild_id, key)
 
         if existing:
-            await existing.edit(view=page_view)
+            await existing.edit(view=page_view, allowed_mentions=NO_PINGS)
         else:
             if i == 0:
                 created = True
-            sent = await channel.send(view=page_view)
+            sent = await channel.send(view=page_view, allowed_mentions=NO_PINGS)
             await upsert_alpha_message(guild_id, key, channel_id, sent.id)
 
         i += 1

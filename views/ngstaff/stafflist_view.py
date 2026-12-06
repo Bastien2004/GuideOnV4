@@ -24,6 +24,7 @@ partagé par /ngstaff stafflist et refresh_staff_message) gèrent l'envoi/
 """
 from __future__ import annotations
 
+import discord
 from discord.ui import Container, LayoutView, Separator, TextDisplay
 
 from utils.ng_staff_display import build_member_line
@@ -39,8 +40,26 @@ _PAGE_CHAR_BUDGET = 3800
 
 _FOOTER_TEXT = "-# GuideOn Studio"
 
+# ============================================================
+# 🎨 Couleur de la barre par serveur
+# ============================================================
+# Par défaut : couleur NG Staff (bronze, utils/system_colors.py).
+# Un serveur listé ici a sa propre couleur sur toute sa stafflist.
+STAFFLIST_SERVER_COLORS: dict[str, int] = {
+    "iris": 0xBB00CE,  # 🟣 Iris — violet (Paul, 2026-12)
+}
 
-def _split_block_into_containers(emoji: str, label: str, lines: list[str], budget: int) -> list[tuple[Container, int]]:
+
+def _stafflist_container(server: str | None) -> Container:
+    """Container de la stafflist avec la couleur du serveur (bronze NG sinon)."""
+    custom = STAFFLIST_SERVER_COLORS.get((server or "").lower())
+    if custom is not None:
+        return system_container("ng", accent_colour=discord.Colour(custom))
+    return system_container("ng")
+
+
+def _split_block_into_containers(emoji: str, label: str, lines: list[str], budget: int,
+                                 server: str | None = None) -> list[tuple[Container, int]]:
     """
     Découpe un bloc (grade ou statut à catégorie dédiée) en un ou plusieurs
     Container tenant chacun sous `budget` caractères. La quasi-totalité des
@@ -73,7 +92,7 @@ def _split_block_into_containers(emoji: str, label: str, lines: list[str], budge
             chunk.append(remaining.pop(0))
             used = len(title) + len(chunk[0])
 
-        c = system_container("ng")
+        c = _stafflist_container(server)
         c.add_item(TextDisplay(title))
         c.add_item(Separator())
         c.add_item(TextDisplay("\n".join(chunk)))
@@ -159,15 +178,14 @@ def build_stafflist_view(members: list[dict], *, server: str) -> list[LayoutView
     # ── Découpage de chaque bloc en Container(s) taillés au budget ───────
     scored_containers: list[tuple[Container, int]] = []
     for emoji, label, lines in blocks:
-        scored_containers.extend(_split_block_into_containers(emoji, label, lines, _PAGE_CHAR_BUDGET))
+        scored_containers.extend(_split_block_into_containers(emoji, label, lines, _PAGE_CHAR_BUDGET, server))
 
     # ── Répartition gloutonne des Container sur les pages ─────────────────
-    # Marge pessimiste pour le header et le footer (réservée même avant de
-    # savoir le nombre total de pages) — la pagination "(12/12)" est
-    # affichée dans le FOOTER, à côté de "GuideOn Studio" (Paul,
-    # 2026-09-28 : elle était auparavant dans le titre du header).
+    # Marge pour le header et le footer de chaque page. Plus d'indicateur
+    # "(x/x)" dans le footer (Paul, 2026-12) : les pages s'enchaînent
+    # comme une seule liste.
     header_reserve = len(f"# {header_emoji} Effectif Staff {display_name}")
-    footer_reserve = len(_FOOTER_TEXT) + len(" (99/99)")
+    footer_reserve = len(_FOOTER_TEXT)
     base_reserve = header_reserve + footer_reserve
 
     pages_containers: list[list[Container]] = [[]]
@@ -180,14 +198,12 @@ def build_stafflist_view(members: list[dict], *, server: str) -> list[LayoutView
         pages_containers[-1].append(container)
         pages_chars[-1] += cost
 
-    total_pages = len(pages_containers)
-
     # ── Construction des LayoutView finales ───────────────────────────────
     views: list[LayoutView] = []
-    for page_no, containers in enumerate(pages_containers, start=1):
+    for containers in pages_containers:
         view = LayoutView(timeout=None)
 
-        header = system_container("ng")
+        header = _stafflist_container(server)
         title = f"# {header_emoji} Effectif Staff {display_name}"
         header.add_item(TextDisplay(title))
         view.add_item(header)
@@ -195,11 +211,8 @@ def build_stafflist_view(members: list[dict], *, server: str) -> list[LayoutView
         for c in containers:
             view.add_item(c)
 
-        footer = system_container("ng")
-        footer_text = _FOOTER_TEXT
-        if total_pages > 1:
-            footer_text += f" ({page_no}/{total_pages})"
-        footer.add_item(TextDisplay(footer_text))
+        footer = _stafflist_container(server)
+        footer.add_item(TextDisplay(_FOOTER_TEXT))
         view.add_item(footer)
 
         views.append(view)
