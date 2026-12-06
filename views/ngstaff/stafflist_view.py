@@ -199,21 +199,29 @@ def build_stafflist_view(members: list[dict], *, server: str) -> list[LayoutView
         pages_chars[-1] += cost
 
     # ── Construction des LayoutView finales ───────────────────────────────
+    # Liste en plusieurs messages (Paul, 2026-12) : le titre n'apparaît
+    # qu'en haut du PREMIER message et le footer « GuideOn Studio » qu'à la
+    # fin du DERNIER — les messages s'enchaînent comme une seule liste. La
+    # place des deux reste réservée sur chaque page ci-dessus, par
+    # simplicité (quelques dizaines de caractères).
     views: list[LayoutView] = []
-    for containers in pages_containers:
+    last_page = len(pages_containers) - 1
+    for page_index, containers in enumerate(pages_containers):
         view = LayoutView(timeout=None)
 
-        header = _stafflist_container(server)
-        title = f"# {header_emoji} Effectif Staff {display_name}"
-        header.add_item(TextDisplay(title))
-        view.add_item(header)
+        if page_index == 0:
+            header = _stafflist_container(server)
+            title = f"# {header_emoji} Effectif Staff {display_name}"
+            header.add_item(TextDisplay(title))
+            view.add_item(header)
 
         for c in containers:
             view.add_item(c)
 
-        footer = _stafflist_container(server)
-        footer.add_item(TextDisplay(_FOOTER_TEXT))
-        view.add_item(footer)
+        if page_index == last_page:
+            footer = _stafflist_container(server)
+            footer.add_item(TextDisplay(_FOOTER_TEXT))
+            view.add_item(footer)
 
         views.append(view)
 
