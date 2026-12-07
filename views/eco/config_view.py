@@ -16,6 +16,7 @@ from utils.perm_admin import is_admin
 from utils.log_embed import COLOR_CONFIG
 from utils.managers.eco_log_manager import log_config_change, send_eco_log
 from utils.managers.eco_manager import (
+    DEFAULT_CURRENCY_SYMBOL,
     MAX_ACTIVITY_GAIN,
     MAX_DAILY_AMOUNT,
     EcoError,
@@ -83,7 +84,7 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     container.add_item(Section(
         TextDisplay(
             f"`💴` **Monnaie** : {cfg['currency_name']}\n"
-            f"`💱` **Symbole** : **{money(cfg)}**"
+            f"`💱` **Symbole** : **{cfg.get('currency_symbol') or DEFAULT_CURRENCY_SYMBOL}**"
         ),
         accessory=btn_currency,
     ))
@@ -286,7 +287,7 @@ async def create_gains_view(guild_id: int, bot, author_id: Optional[int]) -> Bas
     c.add_item(Separator())
     btn_edit = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_edit.callback = _cb_edit_gains(guild_id, bot, author_id)
-    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="EMOJI_BACK")
+    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji=EMOJI_BACK)
     btn_back.callback = _cb_back(guild_id, bot, author_id)
     c.add_item(ActionRow(btn_edit, btn_back))
     c.add_item(Separator())
