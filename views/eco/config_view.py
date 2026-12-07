@@ -1,10 +1,5 @@
 """
 views/eco/config_view.py — Interface de configuration du système d'économie (/eco config).
-
-« 💬 Gains » (2026-12) ouvre une page : argent gagné par message et par
-minute en vocal. Mêmes règles que l'EXP (même écouteur, cf.
-cogs/events/exp_listener.py) : un message rapporte au plus une fois par
-minute, et les salons / rôles exclus dans /exp config ne rapportent rien.
 """
 
 from __future__ import annotations
@@ -39,8 +34,14 @@ from views.eco.eco_style import eco_container
 
 log = logging.getLogger(__name__)
 
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
 EMOJI_EDIT = "<:modifier:1495444144712192003>"
 EMOJI_SUPP = "<:supprimer:1495444051623809075>"
+EMOJI_BACK = "<:retour:1515658955190308995>"
 
 
 # ============================================================
@@ -81,8 +82,8 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     btn_currency.callback = _cb_edit_currency(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(
-            f"**💱 Monnaie** : {cfg['currency_name']}\n"
-            f"-# ➥ Exemple : `1 250` ➜ **{money(1250, cfg)}**"
+            f"`💴` **Monnaie** : {cfg['currency_name']}\n"
+            f"`💱` **Symbole** : **{money(cfg)}**"
         ),
         accessory=btn_currency,
     ))
@@ -92,7 +93,7 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     btn_daily = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_daily.callback = _cb_edit_daily_amount(guild_id, bot, author_id)
     container.add_item(Section(
-        TextDisplay(f"**🎁 Montant du /eco daily** :\n-# ➥ **{money(cfg['daily_amount'], cfg)}**"),
+        TextDisplay(f"`🎁` **Récompense quotidienne** : `{money(cfg['daily_amount'], cfg)}`"),
         accessory=btn_daily,
     ))
     container.add_item(Separator())
@@ -105,7 +106,7 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
         f"-# ➥ {money(per_msg, cfg)} par message · {money(per_voice, cfg)} par minute en vocal"
         if per_msg or per_voice else "-# ➥ Désactivés : gagner de l'argent en discutant et en vocal."
     )
-    container.add_item(Section(TextDisplay(f"**💬 Gains par activité** :\n{gains_txt}"), accessory=btn_gains))
+    container.add_item(Section(TextDisplay(f"`💬` **Gains d'argent** :\n{gains_txt}"), accessory=btn_gains))
     container.add_item(Separator())
 
     # 🏆 Classement
@@ -113,7 +114,7 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     btn_lb.callback = _cb_toggle_leaderboard(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(
-            "**🏆 Classement** :\n"
+            "`🏆` **Classement** :\n"
             "-# ➥ Autorise ou masque le /eco leaderboard."
         ),
         accessory=btn_lb,
@@ -125,8 +126,8 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     btn_pay.callback = _cb_toggle_pay(guild_id, bot, author_id)
     container.add_item(Section(
         TextDisplay(
-            "**💸 Dons entre membres** :\n"
-            "-# ➥ Autorise ou bloque le /eco pay."
+            "`💸` **Dons entre membres** :\n"
+            "-# ➥ Autorise ou bloque les dons (/eco pay)."
         ),
         accessory=btn_pay,
     ))
@@ -136,8 +137,8 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     channel_id = cfg.get("log_channel_id")
     channel_display = f"<#{channel_id}>" if channel_id else "`Non configuré`"
     label = TextDisplay(
-        f"**📜 Salon des logs** : {channel_display}\n"
-        "-# ➥ Ajouts et retraits d'argent, dons, départs de membres, configuration."
+        f"`📜` **Salon de logs** : {channel_display}\n"
+        "-# ➥ Affiche les événements du système d'économie."
     )
     if channel_id:
         btn_clear = Button(style=ButtonStyle.danger, emoji=EMOJI_SUPP)
@@ -283,17 +284,9 @@ async def create_gains_view(guild_id: int, bot, author_id: Optional[int]) -> Bas
         f"➥ **1 minute en vocal** = **{money(per_voice, cfg)}**" + (" *(désactivé)*" if not per_voice else "")
     ))
     c.add_item(Separator())
-    c.add_item(TextDisplay(
-        "**Règles** *(les mêmes que l'EXP)* :\n"
-        "-# • Un message rapporte **au plus une fois par minute** (anti-spam).\n"
-        "-# • En vocal, chaque minute complète est créditée (toutes les 5 minutes et à la sortie).\n"
-        "-# • Les salons, catégories et rôles **exclus dans /exp config** ne rapportent rien.\n"
-        "-# • Fonctionne même si le système d'EXP est désactivé. 0 = désactivé."
-    ))
-    c.add_item(Separator())
     btn_edit = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_edit.callback = _cb_edit_gains(guild_id, bot, author_id)
-    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="↩️")
+    btn_back = Button(label="Retour", style=ButtonStyle.secondary, emoji="EMOJI_BACK")
     btn_back.callback = _cb_back(guild_id, bot, author_id)
     c.add_item(ActionRow(btn_edit, btn_back))
     c.add_item(Separator())
@@ -469,7 +462,6 @@ def _cb_clear_log_channel(guild_id, bot, author_id):
         old_cfg = await load_eco_config(guild_id)
         await save_eco_config(guild_id, {"log_channel_id": None})
         await _rerender(interaction, guild_id, bot, author_id)
-        # Dernier message dans l'ancien salon (envoyé avec l'ancienne config).
         await send_eco_log(
             interaction.guild, "⚙️ Configuration modifiée",
             [f"**Par** : <@{interaction.user.id}>", "**Salon des logs** : désactivé"],
