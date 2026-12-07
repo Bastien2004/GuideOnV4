@@ -1,15 +1,7 @@
 """
 views/eco/eco_style.py — Couleur commune des interfaces du système d'économie.
-
-Toutes les interfaces des commandes /eco ont la barre latérale verte
-ECO_COLOR (#57F287) :
-  - eco_container() à la place de Container() dans les vues éco ;
-  - success_container() / info_container() : les messages communs de
-    utils/container_universel, teintés en vert pour les commandes éco ;
-  - la boutique garde la couleur choisie dans /eco config_shop (vert par défaut).
-
-Les messages d'erreur (error_container) restent ceux du bot, sans couleur.
 """
+
 from __future__ import annotations
 
 import discord

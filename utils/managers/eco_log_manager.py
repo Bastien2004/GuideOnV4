@@ -1,9 +1,15 @@
 """
 utils/managers/eco_log_manager.py — Logs du système d'économie + départs.
 
-Envoie un EMBED (cf. utils/log_embed.py : couleur selon l'évènement, date,
-pied de page = nom de la monnaie) dans le salon choisi dans /eco config
+Envoie un EMBED (cf. utils/log_embed.py : couleur selon l'évènement, pied
+de page « GuideOn Studio ») dans le salon choisi dans /eco config
 (EcoConfig.log_channel_id). Aucun salon configuré = aucun log.
+
+Mise en forme (Paul, 2026-12) : chaque ligne commence par un emoji entre
+`…`, comme la fiche article de /eco shop (« `👤` **Membre** : … »). Les
+emojis sont posés automatiquement par `with_line_emojis` selon le nom du
+champ (FIELD_EMOJIS) : un nouveau log n'a rien à faire de plus. La raison
+est affichée entre `…`.
 
 Toujours envoyé avec AllowedMentions.none() : les mentions s'affichent
 mais ne notifient personne. Un échec d'envoi (salon supprimé, permission
@@ -18,6 +24,7 @@ send_eco_log().
 from __future__ import annotations
 
 import logging
+import re
 from typing import Optional
 
 import discord
@@ -27,10 +34,75 @@ from utils.managers.eco_manager import EcoMutationResult, find_departed, load_ec
 
 log = logging.getLogger(__name__)
 
+FOOTER = "GuideOn Studio"
+
+# ============================================================
+# 😂 Emojis des lignes de log (entre ``, comme /eco shop)
+# ============================================================
+FIELD_EMOJIS: dict[str, str] = {
+    "Membre": "👤",
+    "Par": "🛡️",
+    "Montant": "💵",
+    "Solde": "🏦",
+    "Soldes": "🏦",
+    "Raison": "📝",
+    "De": "📤",
+    "À": "📥",
+    "Message": "💬",
+    "Article": "🛒",
+    "Article créé": "🆕",
+    "Article supprimé": "🗑️",
+    "Prix": "💰",
+    "Rôle": "🎭",
+    "Fin": "⏳",
+    "Remboursé": "↩️",
+    "Objet utilisé": "📦",
+    "Solde perdu": "💸",
+    "Inventaire perdu": "🎒",
+    "Éléments retirés": "🗑️",
+    "Salon": "📍",
+    "Salon des logs": "📍",
+    "Récompense": "🎁",
+    "Gagnants": "🏆",
+}
+DEFAULT_LINE_EMOJI = "✏️"  # ligne sans champ connu (modification de config, etc.)
+NOTE_EMOJI = "ℹ️"          # petites notes « -# … »
+
+_FIELD_RE = re.compile(r"^\*\*([^*]+?)\*\* :")
+
+
+def code(text: Optional[str]) -> str:
+    """Texte libre (raison…) affiché entre `…` : sur une ligne, sans accent grave."""
+    clean = " ".join((text or "").replace("`", "ˋ").split())
+    return f"`{clean}`" if clean else ""
+
+
+def with_line_emojis(lines: list[str], default: str = DEFAULT_LINE_EMOJI) -> list[str]:
+    """Ajoute l'emoji `…` devant chaque ligne qui n'en a pas encore.
+
+    « **Champ** : … » → emoji du champ (FIELD_EMOJIS), sinon `default`.
+    « -# note » → « -# `ℹ️` note » (sauf « -# … et N autre(s) »).
+    Une ligne contenant déjà plusieurs lignes est traitée ligne par ligne.
+    """
+    out: list[str] = []
+    for block in lines:
+        for line in str(block).split("\n"):
+            if not line.strip() or line.startswith("`"):
+                out.append(line)
+            elif line.startswith("-# "):
+                rest = line[3:]
+                out.append(line if rest.startswith(("`", "…")) else f"-# `{NOTE_EMOJI}` {rest}")
+            else:
+                m = _FIELD_RE.match(line)
+                emoji = FIELD_EMOJIS.get(m.group(1).strip(), default) if m else default
+                out.append(f"`{emoji}` {line}")
+    return out
+
 
 async def send_eco_log(
     guild: discord.Guild, title: str, lines: list[str], *,
     cfg: Optional[dict] = None, color: discord.Colour = COLOR_INFO,
+    default_emoji: str = DEFAULT_LINE_EMOJI,
 ) -> bool:
     """Envoie un log économie (embed) dans le salon configuré (ne lève jamais). True si envoyé."""
     try:
@@ -38,9 +110,8 @@ async def send_eco_log(
     except Exception:
         log.exception("[ECO_LOG] Lecture de la config impossible (guild=%s)", guild.id)
         return False
-    footer = f"Économie · {cfg.get('currency_name') or 'GuideOn'}"
-    return await send_log_embed(guild, cfg.get("log_channel_id"), title, lines,
-                                color=color, footer=footer, tag="ECO_LOG")
+    return await send_log_embed(guild, cfg.get("log_channel_id"), title, with_line_emojis(lines, default_emoji),
+                                color=color, footer=FOOTER, tag="ECO_LOG", timestamp=False)
 
 
 async def log_admin_change(
@@ -61,7 +132,8 @@ async def log_admin_change(
         f"**Solde** : {money(result.old_balance, cfg)} ➜ **{money(result.new_balance, cfg)}**",
     ]
     if reason:
-        lines.append(f"**Raison** : {discord.utils.escape_markdown(reason)}")
+        if code(reason):
+            lines.append(f"**Raison** : {code(reason)}")
     await send_eco_log(guild, title, lines, cfg=cfg, color=COLOR_ADD if added else COLOR_REMOVE)
 
 
@@ -83,7 +155,7 @@ OFFLINE_LOG_MAX_LINES = 20
 async def log_offline_departures(guild: discord.Guild, wiped: list[tuple[int, int]]) -> None:
     """Départs rattrapés au démarrage : UN seul message groupé (pas de spam)."""
     cfg = await load_eco_config(guild.id)
-    lines = [f"<@{uid}> (`{uid}`) : -{money(lost, cfg)}" for uid, lost in wiped[:OFFLINE_LOG_MAX_LINES]]
+    lines = [f"`👤` <@{uid}> (`{uid}`) : -{money(lost, cfg)}" for uid, lost in wiped[:OFFLINE_LOG_MAX_LINES]]
     if len(wiped) > OFFLINE_LOG_MAX_LINES:
         lines.append(f"-# … et {len(wiped) - OFFLINE_LOG_MAX_LINES} autre(s).")
     lines.append("-# Départs survenus pendant que le bot était hors ligne.")
@@ -92,7 +164,8 @@ async def log_offline_departures(guild: discord.Guild, wiped: list[tuple[int, in
 
 async def log_config_change(guild: discord.Guild, actor_id: int, change: str) -> None:
     """Modification de la configuration (/eco config)."""
-    await send_eco_log(guild, "⚙️ Configuration modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_CONFIG)
+    await send_eco_log(guild, "⚙️ Configuration modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_CONFIG,
+                       default_emoji="⚙️")
 
 
 # ============================================================
@@ -194,8 +267,9 @@ async def log_refund(guild: discord.Guild, user_id: int, purchase: dict, reason:
         f"**Membre** : <@{user_id}> (`{user_id}`)",
         f"**Article** : {_item_title(purchase['item_name'], purchase['item_emoji'])}",
         f"**Remboursé** : {money(purchase['price'], cfg)}",
-        f"**Raison** : {reason}",
     ]
+    if code(reason):
+        lines.append(f"**Raison** : {code(reason)}")
     await send_eco_log(guild, "↩️ Achat remboursé", lines, cfg=cfg, color=COLOR_INFO)
 
 
@@ -216,14 +290,15 @@ async def log_role_expired(guild: discord.Guild, purchase: dict, *, removed: boo
         f"**Rôle** : <@&{purchase['role_id']}>",
     ]
     if not removed:
-        lines.append("⚠️ Je n'ai pas pu retirer le rôle : à retirer à la main.")
+        lines.append("`⚠️` Je n'ai pas pu retirer le rôle : à retirer à la main.")
     await send_eco_log(guild, "⏳ Rôle temporaire terminé", lines,
                        color=COLOR_INFO if removed else COLOR_WARN)
 
 
 async def log_shop_change(guild: discord.Guild, actor_id: int, change: str) -> None:
     """Création / modification / suppression d'un article (/eco articles)."""
-    await send_eco_log(guild, "🛒 Boutique modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_SHOP)
+    await send_eco_log(guild, "🛒 Boutique modifiée", [f"**Par** : <@{actor_id}>", change], color=COLOR_SHOP,
+                       default_emoji="🛒")
 
 
 # ============================================================
@@ -231,7 +306,7 @@ async def log_shop_change(guild: discord.Guild, actor_id: int, change: str) -> N
 # ============================================================
 
 def _items_lines(purchases: list[dict], limit: int = 15) -> list[str]:
-    lines = [f"➥ {_item_title(p['item_name'], p.get('item_emoji'))}" for p in purchases[:limit]]
+    lines = [f"`📦` {_item_title(p['item_name'], p.get('item_emoji'))}" for p in purchases[:limit]]
     if len(purchases) > limit:
         lines.append(f"-# … et {len(purchases) - limit} autre(s).")
     return lines

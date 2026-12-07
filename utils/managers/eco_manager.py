@@ -1,22 +1,7 @@
 """
 utils/managers/eco_manager.py — Système d'économie (/eco).
-
-Config par serveur (daily, classement, monnaie, salon de logs), solde par
-(serveur, membre), /eco daily avec cooldown glissant de 24h, historique
-append-only des mouvements, remise à 0 au départ d'un membre.
-
-Concurrence — deux niveaux :
-  1. Verrou de LIGNE en base (SELECT ... FOR UPDATE) sur chaque compte
-     modifié : deux opérations sur le même compte sont sérialisées par
-     PostgreSQL, même si plusieurs processus (bot + API séparée, shards…)
-     tournent un jour. C'est ce qui rend sûrs les futurs transferts
-     (/eco pay) et achats boutique. Pour plusieurs comptes dans la même
-     opération, toujours verrouiller dans l'ordre croissant des user_id
-     (évite les interblocages) — cf. _locked_account.
-  2. Verrou asyncio PAR GUILD dans le processus : évite d'empiler des
-     transactions qui attendraient le même verrou de ligne (et sert aussi
-     en SQLite, qui ne connaît pas FOR UPDATE, pour les tests).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -83,9 +68,8 @@ class EcoMutationResult:
     user_id: int
     old_balance: int
     new_balance: int
-    amount_applied: int  # delta réellement appliqué (peut différer du montant demandé, cf. clamp à 0)
-    multiplier: int = 1  # /eco daily : boost de la boutique appliqué (1 = aucun)
-
+    amount_applied: int
+    multiplier: int = 1
 
 @dataclass
 class EcoTransferResult:
@@ -170,21 +154,9 @@ def normalize_currency_name(raw: str) -> str:
     return name
 
 
-def normalize_currency_symbol(
-    raw: str,
-    *,
-    guild_emojis: Iterable = (),
-    get_emoji: Optional[Callable[[int], object]] = None,
-) -> str:
-    """Valide le symbole de la monnaie et le renvoie sous forme affichable.
+def normalize_currency_symbol(raw: str, *, guild_emojis: Iterable = (), get_emoji: Optional[Callable[[int], object]] = None) -> str:
+    """Valide le symbole de la monnaie et le renvoie sous forme affichable."""
 
-    Accepte :
-      - un emoji personnalisé "<:nom:id>" / "<a:nom:id>" que le bot peut
-        utiliser (présent sur ce serveur, ou connu via get_emoji) ;
-      - le NOM d'un emoji du serveur ("piece" ou ":piece:") — pratique car
-        on ne peut pas choisir un emoji perso dans une fenêtre de saisie ;
-      - un emoji Unicode ou un court texte ("$", "€", "🪙", "pts").
-    """
     s = (raw or "").strip()
     if not s:
         raise EcoError("Le **symbole** de la monnaie ne peut pas être vide.")
@@ -246,17 +218,15 @@ DEFAULT_CONFIG: dict = {
     "currency_symbol": DEFAULT_CURRENCY_SYMBOL,
     "log_channel_id": None,
     "pay_enabled": DEFAULT_PAY_ENABLED,
-    # Gains par activité (0 = désactivé).
     "money_per_message": 0,
     "money_per_voice_minute": 0,
-    # /eco config_shop (None = GuideOn).
     "shop_title": None,
     "shop_description": None,
     "shop_color": None,
     "shop_image_url": None,
 }
 
-MAX_ACTIVITY_GAIN = 100_000  # par message / par minute en vocal
+MAX_ACTIVITY_GAIN = 100_000
 
 _config_cache: dict[int, tuple[dict, float]] = {}
 _config_cache_lock = asyncio.Lock()

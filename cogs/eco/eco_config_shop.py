@@ -1,8 +1,5 @@
 """
-cogs/eco/eco_config_shop.py — Commande /eco config_shop : habillage du catalogue /eco shop (admin).
-
-Titre, description, couleur, image (Gold+). Les ARTICLES restent gérés par
-/eco articles : les deux interfaces ne se mélangent pas.
+cogs/eco/eco_config_shop.py — Configure la boutique du serveur.
 """
 
 from __future__ import annotations
@@ -30,7 +27,7 @@ log = logging.getLogger(__name__)
 
 @app_commands.guild_only()
 @app_commands.checks.cooldown(1, 10)
-@app_commands.command(name="config_shop", description="🎨 Personnalise la boutique (titre, description, couleur, image)")
+@app_commands.command(name="config_shop", description="🎨 Customisation de la boutique")
 async def eco_config_shop(interaction: discord.Interaction) -> None:
 
     # 🛡️ Vérification ban utilisateur.
@@ -57,6 +54,7 @@ async def eco_config_shop(interaction: discord.Interaction) -> None:
     try:
         view = await create_config_shop_view(interaction.guild, interaction.user.id)
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    
     except Exception:
         log.exception("[ECO_CONFIG_SHOP] Ouverture de l'interface échouée (guild=%s)", interaction.guild.id)
         await interaction.followup.send(view=error_container("Impossible d'ouvrir la personnalisation de la **boutique**."), ephemeral=True)

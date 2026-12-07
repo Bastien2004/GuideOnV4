@@ -1,18 +1,7 @@
 """
 views/eco/config_shop_view.py — Personnalisation du catalogue /eco shop (/eco config_shop).
-
-Séparé de /eco articles (qui gère les ARTICLES) : ici on ne règle que
-l'habillage du catalogue.
-
-  - Titre et description : vides = texte GuideOn.
-  - Couleur de la barre latérale (toutes les pages de la boutique).
-  - Image (Gold+) : affichée sous le titre. Gardée si le serveur perd Gold+,
-    mais plus affichée (comme l'image de bienvenue).
-  - Aperçu : la boutique telle que la verront les membres (privé).
-  - Tout réinitialiser : confirmation dans l'interface.
-
-Chaque modification est journalisée dans les logs économie.
 """
+
 from __future__ import annotations
 
 import logging
@@ -37,16 +26,30 @@ from views.eco.eco_style import ECO_COLOR, eco_container
 
 log = logging.getLogger(__name__)
 
+
+# ============================================================
+# 😂 Emojis
+# ============================================================
+
 EMOJI_EDIT = "<:modifier:1495444144712192003>"
 EMOJI_SUPP = "<:supprimer:1495444051623809075>"
+EMOJI_CUSTOM = "<:AI:1547703102273093633>"
+
+
+# ============================================================
+# ⚙️ Paramètres
+# ============================================================
+
 TITLE_MAX = 100
 DESCRIPTION_MAX = 1000
 DESCRIPTION_PREVIEW = 180
 _HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
+COLOR_EXAMPLES = "#5865F2 (bleu), #57F287 (vert) ..."
 
-# Quelques couleurs proposées dans la fenêtre (exemples).
-COLOR_EXAMPLES = "#5865F2 (bleu Discord), #57F287 (vert), #FEE75C (jaune), #ED4245 (rouge), #EB459E (rose)"
 
+# ============================================================
+# 🧰 Outils
+# ============================================================
 
 def parse_color(raw: str) -> Optional[int]:
     """'#5865F2' ou '5865f2' → entier ; vide → None (couleur par défaut). Lève ValueError sinon."""
@@ -74,15 +77,15 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     color = cfg.get("shop_color")
     c = eco_container(accent_colour=discord.Colour(color) if color is not None else ECO_COLOR)
-    c.add_item(TextDisplay("# 🎨 Personnalisation de la boutique"))
-    c.add_item(TextDisplay("-# Habillage du /eco shop. Les articles se gèrent avec /eco articles."))
+    
+    c.add_item(TextDisplay(f"# {EMOJI_CUSTOM} Custom boutique"))
     c.add_item(Separator())
 
     title = cfg.get("shop_title")
     btn_title = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_title.callback = _cb_edit_text(guild.id, author_id, key="shop_title")
     c.add_item(Section(
-        TextDisplay(f"**🏷️ Titre** :\n-# ➥ {safe_text(title) if title else f'{DEFAULT_SHOP_TITLE} *(par défaut)*'}"),
+        TextDisplay(f"`🏷️` **Titre** :\n-# ➥ {safe_text(title) if title else f'{DEFAULT_SHOP_TITLE} *(par défaut)*'}"),
         accessory=btn_title,
     ))
 
@@ -91,14 +94,14 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
     btn_desc = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_desc.callback = _cb_edit_text(guild.id, author_id, key="shop_description")
     c.add_item(Section(
-        TextDisplay(f"**📝 Description** :\n-# ➥ {preview or 'Texte GuideOn *(par défaut)*'}"),
+        TextDisplay(f"`📝` **Description** :\n-# ➥ {preview or 'Texte GuideOn *(par défaut)*'}"),
         accessory=btn_desc,
     ))
 
     btn_color = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn_color.callback = _cb_edit_color(guild.id, author_id)
     c.add_item(Section(
-        TextDisplay(f"**🎨 Couleur de la barre** :\n-# ➥ {color_label(color)}"),
+        TextDisplay(f"`🎨` **Couleur de la barre** :\n-# ➥ {color_label(color)}"),
         accessory=btn_color,
     ))
     c.add_item(Separator())
@@ -116,7 +119,7 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
         btn_img = Button(label="Ajouter", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
         btn_img.callback = _cb_edit_image(guild.id, author_id)
         img_txt = "-# ➥ Aucune. Lien https vers une image (Discord, Imgur, .png, .jpg, .gif, .webp)."
-    c.add_item(Section(TextDisplay(f"**🖼️ Image** ✨ :\n{img_txt}"), accessory=btn_img))
+    c.add_item(Section(TextDisplay(f"`🖼️` **Image** ✨ :\n{img_txt}"), accessory=btn_img))
     c.add_item(Separator())
 
     btn_preview = Button(label="Aperçu", style=ButtonStyle.primary, emoji="👁️")
