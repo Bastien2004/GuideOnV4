@@ -1,11 +1,5 @@
 """
 views/eco/inventory_view.py — /eco inventaire [membre].
-
-Affiche les achats actifs d'un membre : objets (regroupés par nom), rôles,
-rôles temporaires et boosts en cours. Pour son propre inventaire, un menu
-« Utiliser un objet » permet d'utiliser un objet utilisable : après
-confirmation, l'objet quitte l'inventaire et le staff est prévenu dans le
-salon des logs économie.
 """
 
 from __future__ import annotations
@@ -48,7 +42,7 @@ async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, v
     purchases = await get_inventory(guild.id, target.id)
     view = BaseLayoutView(owner_id=viewer_id, timeout=300)
     container = eco_container()
-    container.add_item(TextDisplay(f"# 🎒 Inventaire de {target.mention}"))
+    container.add_item(TextDisplay(f"# 🎒 Inventaire"))
     container.add_item(Separator())
 
     if not purchases:
@@ -99,6 +93,10 @@ async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, v
         ])
         select.callback = _cb_pick_item(guild, viewer_id)
         container.add_item(ActionRow(select))
+
+
+    container.add_item(Separator())
+    container.add_item(TextDisplay(f"GuideOn Studio"))
 
     view.add_item(container)
     return view
@@ -163,11 +161,10 @@ class EcoUseConfirmView(BaseLayoutView):
         notified = await log_item_use(self.guild, self.user_id, used)
         title = item_title(used, name_key="item_name", emoji_key="item_emoji")
         if notified:
-            view = success_container(f"Tu as utilisé {title} : le **staff** a été prévenu.")
+            view = success_container(f"Tu as utilisé {title}, le staff a été avertie !")
         else:
             view = error_container(
                 f"{title} est utilisé, mais je n'ai pas pu prévenir le staff.\n"
                 f"-# ➥ Préviens un administrateur (achat n°{used['id']})."
             )
         await interaction.edit_original_response(view=view)
-
