@@ -230,6 +230,13 @@ def _parse_info(values: dict, guild: discord.Guild, bot) -> dict:
 # ============================================================
 
 
+def _status(item: dict) -> str:
+    """Pastille d'état dans la liste : ⚠️ problème (rôle supprimé…), 🟢 publié, ⚫ masqué."""
+    if item_problem(item):
+        return "⚠️"
+    return "🟢" if item["enabled"] else "⚫"
+
+
 def _type_text(item: dict) -> str:
     if item["type"] == "boost":
         return boost_label(item.get("boost_target"))
@@ -247,7 +254,6 @@ async def create_articles_view(guild: discord.Guild, author_id: Optional[int], b
     container.add_item(TextDisplay(f"# {EMOJI_SHOP} Gestion de la boutique"))
     container.add_item(Separator())
 
-    visible = sum(1 for i in items if i["enabled"] and not item_problem(i))
     btn_list = Button(label="Voir", style=ButtonStyle.secondary, emoji=EMOJI_LISTER, disabled=not items)
     btn_list.callback = _cb_open_list(guild, author_id, bot, page=0)
     container.add_item(Section(
