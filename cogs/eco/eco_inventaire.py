@@ -5,7 +5,6 @@ cogs/eco/eco_inventaire.py — Commande /eco inventaire [membre].
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -51,7 +50,7 @@ async def eco_inventaire(interaction: discord.Interaction) -> None:
         view = await build_inventory_view(interaction.guild, interaction.user.id)
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     except Exception:
-        log.exception("[ECO_INVENTAIRE] Affichage échoué (guild=%s)", interaction.guild.id.id)
+        log.exception("[ECO_INVENTAIRE] Affichage échoué (guild=%s, user=%s)", interaction.guild.id, interaction.user.id)
         await interaction.followup.send(view=error_container("Impossible d'afficher l'**inventaire**."), ephemeral=True)
 
 

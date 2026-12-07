@@ -1,5 +1,5 @@
 """
-views/eco/inventory_view.py — /eco inventaire [membre].
+views/eco/inventory_view.py — /eco inventaire (son propre inventaire).
 """
 
 from __future__ import annotations
@@ -38,15 +38,18 @@ def _group_items(purchases: list[dict]) -> "OrderedDict[tuple, list[dict]]":
     return groups
 
 
-async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, viewer_id: int) -> LayoutView:
-    purchases = await get_inventory(guild.id, target.id)
-    view = BaseLayoutView(owner_id=viewer_id, timeout=300)
+async def build_inventory_view(guild: discord.Guild, user_id: int) -> LayoutView:
+    """Inventaire du membre `user_id`, vu par lui-même (menu « Utiliser un objet »)."""
+    purchases = await get_inventory(guild.id, user_id)
+    view = BaseLayoutView(owner_id=user_id, timeout=300)
     container = eco_container()
-    container.add_item(TextDisplay(f"# 🎒 Inventaire"))
+    container.add_item(TextDisplay("# 🎒 Inventaire"))
     container.add_item(Separator())
 
     if not purchases:
         container.add_item(TextDisplay("-# 🐦 Rien pour l'instant. Fais un tour dans la **/eco shop** !"))
+        container.add_item(Separator())
+        container.add_item(TextDisplay("-# GuideOn Studio"))
         view.add_item(container)
         return view
 
@@ -81,7 +84,7 @@ async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, v
     container.add_item(TextDisplay("\n\n".join(sections)))
 
     usable_groups = [(key, items) for key, items in groups.items() if key[2]]
-    if target.id == viewer_id and usable_groups:
+    if usable_groups:
         container.add_item(Separator())
         select = Select(placeholder="✨ Utiliser un objet", min_values=1, max_values=1, options=[
             SelectOption(
@@ -91,12 +94,11 @@ async def build_inventory_view(guild: discord.Guild, target: discord.abc.User, v
             )
             for (name, emoji, _), items in usable_groups[:25]
         ])
-        select.callback = _cb_pick_item(guild, viewer_id)
+        select.callback = _cb_pick_item(guild, user_id)
         container.add_item(ActionRow(select))
 
-
     container.add_item(Separator())
-    container.add_item(TextDisplay(f"GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
 
     view.add_item(container)
     return view
