@@ -453,10 +453,10 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
     btn.callback = _cb_edit_info(guild, item_id, author_id, bot)
     
     info = [
-        f"`💵` **Prix** : {money(item['price'], cfg)}"
+        f"`💵` **Prix** : {money(item['price'], cfg)}\n"
         f"{item_effect(item, guild)}"]
     if item.get("description"):
-        info.append(f"`📋` **{safe_text(item['description'])}**")
+        info.append(f"`📋` {safe_text(item['description'])}")
     c.add_item(Section(TextDisplay("\n".join(info)), accessory=btn))
     c.add_item(Separator())
 
