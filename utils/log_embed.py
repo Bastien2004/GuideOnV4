@@ -32,12 +32,13 @@ DESCRIPTION_MAX = 4096
 TITLE_MAX = 256
 
 
-def build_log_embed(title: str, lines: list[str], *, color: discord.Colour, footer: Optional[str] = None) -> discord.Embed:
+def build_log_embed(title: str, lines: list[str], *, color: discord.Colour, footer: Optional[str] = None,
+                    timestamp: bool = True) -> discord.Embed:
     description = "\n".join(lines)
     if len(description) > DESCRIPTION_MAX:
         description = description[: DESCRIPTION_MAX - 1] + "…"
     embed = discord.Embed(title=title[:TITLE_MAX], description=description or None, colour=color,
-                          timestamp=discord.utils.utcnow())
+                          timestamp=discord.utils.utcnow() if timestamp else None)
     if footer:
         embed.set_footer(text=footer[:2048])
     return embed
@@ -51,6 +52,7 @@ def _as_text(title: str, lines: list[str]) -> str:
 async def send_log_embed(
     guild: discord.Guild, channel_id: Optional[int], title: str, lines: list[str], *,
     color: discord.Colour = COLOR_INFO, footer: Optional[str] = None, tag: str = "LOG",
+    timestamp: bool = True,
 ) -> bool:
     """Envoie un log dans ce salon. True si envoyé (False : pas de salon, salon introuvable, refus)."""
     if not channel_id:
@@ -64,7 +66,7 @@ async def send_log_embed(
         if me is not None and hasattr(channel, "permissions_for") and not channel.permissions_for(me).embed_links:
             await channel.send(content=_as_text(title, lines), allowed_mentions=discord.AllowedMentions.none())
         else:
-            await channel.send(embed=build_log_embed(title, lines, color=color, footer=footer),
+            await channel.send(embed=build_log_embed(title, lines, color=color, footer=footer, timestamp=timestamp),
                                allowed_mentions=discord.AllowedMentions.none())
         return True
     except discord.HTTPException:
