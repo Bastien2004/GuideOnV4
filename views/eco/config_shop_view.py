@@ -78,7 +78,7 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
     color = cfg.get("shop_color")
     c = eco_container(accent_colour=discord.Colour(color) if color is not None else ECO_COLOR)
     
-    c.add_item(TextDisplay(f"# {EMOJI_CUSTOM} Personnalisation du shop"))
+    c.add_item(TextDisplay(f"# {EMOJI_CUSTOM} Custom boutique"))
     c.add_item(Separator())
 
     title = cfg.get("shop_title")
