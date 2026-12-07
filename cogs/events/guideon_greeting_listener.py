@@ -24,8 +24,8 @@ log = logging.getLogger(__name__)
 # ============================================================
 
 EMOJI_COUCOU: str | None = "<:guideon_coucou:1579586910366466139>"
-COOLDOWN_SECONDS = 30           # par membre
-CHANNEL_COOLDOWN_SECONDS = 10   # par salon
+COOLDOWN_SECONDS = 600
+CHANNEL_COOLDOWN_SECONDS = 300
 
 # ============================================================
 # 🔎 Détection
