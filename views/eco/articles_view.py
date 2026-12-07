@@ -1,15 +1,5 @@
 """
 views/eco/articles_view.py — Gestion des articles de la boutique (admin).
-
-Accueil (2026-12-05) :
-    Titre / ─ / « Liste des articles » + bouton / « Ajouter un article » +
-    bouton / ─ / Documentation / ─ / GuideOn Studio.
-
-  - Liste : page paginée (ARTICLES_PER_PAGE par page), un article par ligne
-    avec un bouton « détail » (emoji lister) qui ouvre son éditeur.
-  - Ajouter : page de choix du type, puis la fenêtre de création habituelle.
-  - Depuis l'éditeur, « Retour » revient à la page de la liste où se trouve
-    l'article.
 """
 
 from __future__ import annotations
@@ -71,6 +61,7 @@ EMOJI_LISTER = "<:lister:1495445288364675192>"
 EMOJI_PREV = "<:precedent:1515658763913138236>"
 EMOJI_NEXT = "<:suivant:1515658825913339904>"
 EMOJI_AJOUTER = "<:plus:1495444111505752154>"
+EMOJI_DOC = "<:protect_doc:1539608530850545735>"
 
 
 # ============================================================
@@ -142,8 +133,7 @@ async def _error(interaction: Interaction, message: str) -> None:
 class FormModal(discord.ui.Modal):
     """Fenêtre de saisie."""
 
-    def __init__(self, title: str, fields: list[tuple[str, discord.ui.Label]],
-                 on_submit: Callable[[Interaction, dict], Awaitable[None]]):
+    def __init__(self, title: str, fields: list[tuple[str, discord.ui.Label]], on_submit: Callable[[Interaction, dict], Awaitable[None]]):
         super().__init__(title=title[:45])
         self._fields, self._on_submit_cb = fields, on_submit
         for _, field in fields:
@@ -239,11 +229,6 @@ def _parse_info(values: dict, guild: discord.Guild, bot) -> dict:
 # 📋 Écran principal
 # ============================================================
 
-def _status(item: dict) -> str:
-    if item_problem(item):
-        return "⚠️"
-    return "🟢" if item["enabled"] else "⚫"
-
 
 def _type_text(item: dict) -> str:
     if item["type"] == "boost":
@@ -252,13 +237,13 @@ def _type_text(item: dict) -> str:
 
 
 async def create_articles_view(guild: discord.Guild, author_id: Optional[int], bot=None) -> BaseLayoutView:
-    """Accueil de /eco articles."""
     items = await list_items(guild.id)
     limit = max_items(guild.id)
     full = len(items) >= limit
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     container = eco_container()
+
     container.add_item(TextDisplay(f"# {EMOJI_SHOP} Gestion de la boutique"))
     container.add_item(Separator())
 
@@ -267,19 +252,19 @@ async def create_articles_view(guild: discord.Guild, author_id: Optional[int], b
     btn_list.callback = _cb_open_list(guild, author_id, bot, page=0)
     container.add_item(Section(
         TextDisplay(
-            "**📋 Liste des articles**\n"
-            + (f"-# ➥ {len(items)} article{'s' if len(items) > 1 else ''} · {visible} visible{'s' if visible > 1 else ''} en boutique."
-               if items else "-# ➥ Aucun article pour l'instant.")
+            "`📋` **Liste des articles**\n"
+            + (f"-# ➥ {len(items)} article{'s' if len(items) > 1 else ''} configuré{'s' if len(items) > 1 else ''}")
         ),
         accessory=btn_list,
     ))
 
-    btn_add = Button(label="Boutique pleine" if full else "Ajouter", style=ButtonStyle.success,
-                     emoji="<:plus:1495444111505752154>", disabled=full)
+    container.add_item(Separator())
+
+    btn_add = Button(label="Boutique pleine" if full else "Ajouter", style=ButtonStyle.success, emoji="<:plus:1495444111505752154>", disabled=full)
     btn_add.callback = _cb_open_new_item(guild, author_id, bot)
     container.add_item(Section(
         TextDisplay(
-            "**➕ Ajouter un article**\n"
+            "`➕` **Ajouter un article**\n"
             + (f"-# ➥ {items_full_hint(guild.id)}" if full else "-# ➥ Rôle, rôle temporaire, objet ou boost.")
         ),
         accessory=btn_add,
@@ -310,10 +295,7 @@ async def create_list_view(guild: discord.Guild, author_id: Optional[int], bot=N
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    c.add_item(TextDisplay(
-        f"# 📋 Liste des articles\n-# {len(items)} article{'s' if len(items) > 1 else ''} · "
-        "🟢 visible · ⚫ masqué · ⚠️ incomplet"
-    ))
+    c.add_item(TextDisplay(f"# {EMOJI_DOC} Liste des articles"))
     c.add_item(Separator())
 
     chunk = items[page * ARTICLES_PER_PAGE:(page + 1) * ARTICLES_PER_PAGE]
@@ -345,10 +327,10 @@ async def create_new_item_view(guild: discord.Guild, author_id: Optional[int], b
     """Création : choix du type, puis la fenêtre de création."""
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    c.add_item(TextDisplay(f"# {EMOJI_AJOUTER} Ajouter un article\n-# Choisis le type, puis remplis la fenêtre."))
+    c.add_item(TextDisplay(f"# {EMOJI_AJOUTER} Ajouter un article."))
     c.add_item(Separator())
     c.add_item(TextDisplay("\n".join(
-        f"{emoji} **{label}**\n-# ➥ {TYPE_DESCRIPTIONS[key]}." for key, (label, emoji) in TYPE_LABELS.items()
+        f"`{emoji}` **{label}**\n-# ➥ {TYPE_DESCRIPTIONS[key]}." for key, (label, emoji) in TYPE_LABELS.items()
     )))
     c.add_item(Separator())
     add = Select(
@@ -362,7 +344,7 @@ async def create_new_item_view(guild: discord.Guild, author_id: Optional[int], b
     back.callback = _cb_back(guild, author_id, bot)
     c.add_item(ActionRow(back))
     c.add_item(Separator())
-    c.add_item(TextDisplay("-# L'article est créé masqué : publie-le une fois complet · GuideOn Studio"))
+    c.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(c)
     return view
 
@@ -456,26 +438,26 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    problem = item_problem(item)
-    status = "🟢 **Visible** dans la boutique" if item["enabled"] else "⚫ **Masqué**"
-    if problem:
-        status = f"⚠️ **Incomplet** : {problem}"
-    c.add_item(TextDisplay(f"# {item_title(item)}\n-# {TYPE_LABELS[item['type']][1]} {_type_text(item)} · {status}"))
+
+    c.add_item(TextDisplay(f"# {item_title(item)}"))
     c.add_item(Separator())
 
     # Infos
     btn = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     btn.callback = _cb_edit_info(guild, item_id, author_id, bot)
-    info = [f"**Prix** : {money(item['price'], cfg)}", f"**Effet** : {item_effect(item, guild)}"]
+    
+    info = [
+        f"`💵` **Prix** : {money(item['price'], cfg)}"
+        f"{item_effect(item, guild)}"]
     if item.get("description"):
-        info.append(f"-# {safe_text(item['description'])}")
+        info.append(f"`📋` **{safe_text(item['description'])}**")
     c.add_item(Section(TextDisplay("\n".join(info)), accessory=btn))
     c.add_item(Separator())
 
     # Réglage propre au type
     if item["type"] == "boost":
         c.add_item(TextDisplay(
-            f"**🚀 Boost** : {boost_label(item.get('boost_target'))} **x{item.get('multiplier') or '?'}**\n"
+            f"`🚀` **Boost** : {boost_label(item.get('boost_target'))} **x{item.get('multiplier') or '?'}**\n"
             f"-# ➥ Multiplie le {BOOST_TARGETS.get(item.get('boost_target'), ('', '', '?'))[2]}."
         ))
         ts = Select(placeholder="Ce que booste l'article", options=[
@@ -496,16 +478,18 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
                    style=ButtonStyle.success if item["usable"] else ButtonStyle.secondary)
         b.callback = _cb_toggle_usable(guild, item_id, author_id, bot)
         c.add_item(Section(TextDisplay(
-            "**✨ Utilisation** :\n-# ➥ Utilisable : « Utiliser » dans /eco inventaire prévient le staff."
+            "**✨ Utilisation** :\n-# ➥ L'objet peut être utilisé depuis l'inventaire."
         ), accessory=b))
         c.add_item(Separator())
 
-    # Rôles (fenêtre dédiée)
+    # Rôles
     lines = []
     if item["type"] in ("role", "temp_role"):
-        lines.append(f"**🎭 Rôle donné** : {role_text(guild, item.get('role_id'))}")
+        lines.append(f"`🎭` **Rôle donné** : {role_text(guild, item.get('role_id'))}")
+        c.add_item(Separator())
+
     required = role_text(guild, item.get("required_role_id")) if item.get("required_role_id") else "Aucun (tout le monde)"
-    lines.append(f"**🔒 Rôle requis** : {required}")
+    lines.append(f"`🔒` **Rôle requis** : `{required}`")
     b_roles = Button(label="Rôles", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     b_roles.callback = _cb_edit_roles(guild, item_id, author_id, bot)
     c.add_item(Section(TextDisplay("\n".join(lines)), accessory=b_roles))
@@ -515,11 +499,14 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
     b_stock = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     b_stock.callback = _cb_edit_number(guild, item_id, author_id, bot, "stock")
     stock = "Illimité" if item["stock"] is None else f"{item['stock']} restant(s)"
-    c.add_item(Section(TextDisplay(f"**📦 Stock** : {stock}"), accessory=b_stock))
+    c.add_item(Section(TextDisplay(f"`📦` **Stock** : {stock}"), accessory=b_stock))
+
+    c.add_item(Separator())
+
     b_limit = Button(label="Modifier", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     b_limit.callback = _cb_edit_number(guild, item_id, author_id, bot, "per_member_limit")
     limit = "Aucune" if item["per_member_limit"] is None else f"{item['per_member_limit']} achat(s)"
-    c.add_item(Section(TextDisplay(f"**👤 Limite par membre** : {limit}"), accessory=b_limit))
+    c.add_item(Section(TextDisplay(f"`👤` **Limite par membre** : {limit}"), accessory=b_limit))
     c.add_item(Separator())
 
     # Actions
