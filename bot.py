@@ -177,6 +177,7 @@ class GuideONBot(commands.Bot):
         from cogs.dev.dev_database import database
         from cogs.dev.dev_command_visibility import command_visibility
         from cogs.dev.dev_avatar_bot import avatar_bot
+        from cogs.dev.dev_see_ban import see_ban
 
         # ── IMPORT NG ──
         from cogs.ng.autel import autel
@@ -312,7 +313,7 @@ class GuideONBot(commands.Bot):
         self._groupDEV = groupeDEV()
         for cmd in [maintenance, permissions, delete_message, kick, stat_server, stat_cmd,
                     join_serv, health, guild_info, debug_cmd, botban, gold, vip, setngversion,
-                    database, command_visibility, avatar_bot]:
+                    database, command_visibility, avatar_bot, see_ban]:
             self._groupDEV.add_command(cmd)
 
         

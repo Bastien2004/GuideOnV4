@@ -52,7 +52,7 @@ COMMANDS = [
     # ── Delta (1) ──
     "delta_test",
 
-    # ── Dev (17) ──
+    # ── Dev (18) ──
     "dev_avatar_bot",
     "dev_botban",
     "dev_command_visibility",
@@ -66,6 +66,7 @@ COMMANDS = [
     "dev_kick",
     "dev_maintenance",
     "dev_permissions",
+    "dev_see_ban",
     "dev_setngversion",
     "dev_stat_cmd",
     "dev_stat_server",
