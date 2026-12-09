@@ -71,7 +71,7 @@ def build_receiver_dm(guild: discord.Guild, sender: discord.abc.User, result: Ec
 
     container.add_item(Separator())
 
-    container.add_item(TextDisplay(f"GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(container)
     return view
 
@@ -95,7 +95,7 @@ class EcoPayConfirmView(BaseLayoutView):
         lines = [
             f"`👤` **Pour** : {receiver.mention} (`{receiver.id}`)",
             f"`💸` **Montant** : **{money(amount, cfg)}**",
-            f"`⏱️` **Expire** <t:{int(discord.utils.utcnow().timestamp()) + PAY_CONFIRM_TIMEOUT}:R>"
+            f"`⏱️` **Expire** : <t:{int(discord.utils.utcnow().timestamp()) + PAY_CONFIRM_TIMEOUT}:R>"
         ]
         if message:
             lines.append(f"`💬` **Message** :\n{_quote(message)}")

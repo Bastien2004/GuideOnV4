@@ -98,7 +98,7 @@ def build_drop_view(drop: dict, cfg: dict, winners: list[int]) -> LayoutView:
     if ended:
         button.item.label = "Terminé"
     c.add_item(ActionRow(button))
-    c.add_item(TextDisplay("-# GuideOn Studio"))
+    c.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(c)
     return view
 

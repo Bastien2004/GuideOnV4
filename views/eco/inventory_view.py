@@ -49,7 +49,7 @@ async def build_inventory_view(guild: discord.Guild, user_id: int) -> LayoutView
     if not purchases:
         container.add_item(TextDisplay("-# 🐦 Rien pour l'instant. Fais un tour dans la **/eco shop** !"))
         container.add_item(Separator())
-        container.add_item(TextDisplay("-# GuideOn Studio"))
+        container.add_item(TextDisplay("GuideOn Studio"))
         view.add_item(container)
         return view
 

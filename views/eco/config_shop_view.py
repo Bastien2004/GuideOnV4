@@ -128,7 +128,7 @@ async def create_config_shop_view(guild: discord.Guild, author_id: Optional[int]
     btn_reset.callback = _cb_reset_ask(guild.id, author_id)
     c.add_item(ActionRow(btn_preview, btn_reset))
     c.add_item(Separator())
-    c.add_item(TextDisplay("-# GuideOn Studio"))
+    c.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(c)
     return view
 

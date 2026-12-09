@@ -129,7 +129,7 @@ async def create_gestion_view(
 
     container.add_item(ActionRow(btn_add, btn_remove))
     container.add_item(Separator())
-    container.add_item(TextDisplay("-# GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
 
     view.add_item(container)
     return view

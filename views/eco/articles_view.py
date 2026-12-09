@@ -279,7 +279,7 @@ async def create_articles_view(guild: discord.Guild, author_id: Optional[int], b
 
     container.add_item(ActionRow(Button(label="Documentation", style=ButtonStyle.link, url=settings.doc_url, emoji="📚")))
     container.add_item(Separator())
-    container.add_item(TextDisplay("-# GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(container)
     return view
 
@@ -445,7 +445,11 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
 
-    c.add_item(TextDisplay(f"# {item_title(item)}"))
+    title = f"# {item_title(item)}"
+    problem = item_problem(item)
+    if problem:  # pourquoi l'article est ⚠️ dans la liste et ne peut pas être publié
+        title += f"\n`⚠️` **Incomplet** : {problem}"
+    c.add_item(TextDisplay(title))
     c.add_item(Separator())
 
     # Infos
@@ -492,10 +496,10 @@ async def create_item_editor(guild: discord.Guild, item_id: int, author_id: Opti
     lines = []
     if item["type"] in ("role", "temp_role"):
         lines.append(f"`🎭` **Rôle donné** : {role_text(guild, item.get('role_id'))}")
-        c.add_item(Separator())
 
-    required = role_text(guild, item.get("required_role_id")) if item.get("required_role_id") else "Aucun (tout le monde)"
-    lines.append(f"`🔒` **Rôle requis** : `{required}`")
+    # Pas de `…` autour d'une mention : elle s'afficherait en texte brut (<@&123…>).
+    required = role_text(guild, item.get("required_role_id")) if item.get("required_role_id") else "`Aucun (tout le monde)`"
+    lines.append(f"`🔒` **Rôle requis** : {required}")
     b_roles = Button(label="Rôles", style=ButtonStyle.secondary, emoji=EMOJI_EDIT)
     b_roles.callback = _cb_edit_roles(guild, item_id, author_id, bot)
     c.add_item(Section(TextDisplay("\n".join(lines)), accessory=b_roles))

@@ -154,7 +154,7 @@ async def create_eco_config_view(guild_id: int, bot, author_id: Optional[int] = 
     container.add_item(ActionRow(select))
 
     container.add_item(Separator())
-    container.add_item(TextDisplay("-# GuideOn Studio"))
+    container.add_item(TextDisplay("GuideOn Studio"))
 
     view.add_item(container)
     return view
@@ -291,7 +291,7 @@ async def create_gains_view(guild_id: int, bot, author_id: Optional[int]) -> Bas
     btn_back.callback = _cb_back(guild_id, bot, author_id)
     c.add_item(ActionRow(btn_edit, btn_back))
     c.add_item(Separator())
-    c.add_item(TextDisplay("-# GuideOn Studio"))
+    c.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(c)
     return view
 

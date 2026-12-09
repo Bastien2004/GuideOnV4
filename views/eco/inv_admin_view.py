@@ -19,7 +19,7 @@ from utils.managers.eco_shop_manager import TYPE_LABELS, get_inventory, get_item
 from utils.perm_admin import is_admin
 
 from views._components.base_view import BaseLayoutView
-from views.eco.shop_common import boost_label, item_title, safe_text
+from views.eco.shop_common import boost_label, item_title
 from views.eco.eco_style import eco_container
 
 log = logging.getLogger(__name__)
@@ -28,8 +28,6 @@ SOURCE_LABELS = {"shop": "acheté", "admin": "offert", "drop": "drop"}
 LIST_MAX = 20
 
 EMOJI_INV = "<:investment:1558435075698327562>"
-EMOJI_ADD = "<:plus:1495444111505752154>"
-EMOJI_REMOVE = "<:moins:1508532114465882285>"
 EMOJI_RESET = "<:recharger:1495444327629852703>"
 EMOJI_WARNING = "<:erreur:1495443907281031359>"
 EMOJI_ANNULER = "<:annuler:1495444256754761979>"
@@ -44,7 +42,8 @@ def _describe(p: dict) -> str:
     return " · ".join(parts)
 
 
-async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, author_id: Optional[int]) -> BaseLayoutView:
+async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, author_id: Optional[int], *,
+                                notice: Optional[str] = None) -> BaseLayoutView:
     inventory = await get_inventory(guild.id, target.id)
     items = await list_items(guild.id)
 
@@ -53,6 +52,9 @@ async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, au
     
     c.add_item(TextDisplay(f"# {EMOJI_INV} Inventaire de {target.mention}"))
     c.add_item(Separator())
+    if notice:  # résultat de la dernière action (ajout, retrait, réinitialisation)
+        c.add_item(TextDisplay(notice))
+        c.add_item(Separator())
 
     if inventory:
         lines = [f"➥ {item_title(p, name_key='item_name', emoji_key='item_emoji')}" for p in inventory[:LIST_MAX]]
@@ -60,14 +62,14 @@ async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, au
         if len(inventory) > LIST_MAX:
             lines.append(f"-# … et {len(inventory) - LIST_MAX} autre(s).")
 
-        c.add_item(TextDisplay(f"**Inventaire** :\n" + "\n".join(lines)))
+        c.add_item(TextDisplay("**Inventaire** :\n" + "\n".join(lines)))
     
     else:
         c.add_item(TextDisplay("-# 🐦 Inventaire vide."))
     c.add_item(Separator())
 
     if items:
-        add = Select(placeholder=f" {EMOJI_ADD} Ajouter un article (offert)", options=[SelectOption(label=i["name"][:100], value=str(i["id"]), emoji=select_emoji(i.get("emoji")), description=(TYPE_LABELS.get(i["type"], (i["type"], ""))[0] + ("" if i["enabled"] else " · masqué"))[:100]) for i in items[:25]])
+        add = Select(placeholder="➕ Ajouter un article (offert)", options=[SelectOption(label=i["name"][:100], value=str(i["id"]), emoji=select_emoji(i.get("emoji")), description=(TYPE_LABELS.get(i["type"], (i["type"], ""))[0] + ("" if i["enabled"] else " · masqué"))[:100]) for i in items[:25]])
         add.callback = _cb_add(guild, target.id, author_id, add)
         c.add_item(ActionRow(add))
     
@@ -75,7 +77,7 @@ async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, au
         c.add_item(TextDisplay("-# Aucun article disponible."))
 
     if inventory:
-        rem = Select(placeholder=f"{EMOJI_REMOVE} Retirer un élément", options=[SelectOption(label=p["item_name"][:100], value=str(p["id"]), emoji=select_emoji(p.get("item_emoji")), description=_describe(p).split(" · fin")[0][:100]) for p in inventory[:25]])
+        rem = Select(placeholder="➖ Retirer un élément", options=[SelectOption(label=p["item_name"][:100], value=str(p["id"]), emoji=select_emoji(p.get("item_emoji")), description=_describe(p).split(" · fin")[0][:100]) for p in inventory[:25]])
         rem.callback = _cb_remove(guild, target.id, author_id, rem)
         c.add_item(ActionRow(rem))
 

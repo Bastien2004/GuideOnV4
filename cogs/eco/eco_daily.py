@@ -53,7 +53,7 @@ async def eco_daily(interaction: discord.Interaction) -> None:
         cfg = await load_eco_config(interaction.guild.id)
         await interaction.followup.send(
             view=success_container(
-                f"Félicitation ! Tu viens de recevoir **{money(result.amount_applied, cfg)}** !"
+                f"Félicitations ! Tu viens de recevoir **{money(result.amount_applied, cfg)}** !"
                 + (f" 🚀 *(boost x{result.multiplier})*" if result.multiplier > 1 else "") + "\n"
                 f"➥ Nouveau solde : **{money(result.new_balance, cfg)}** 💵"
             ),

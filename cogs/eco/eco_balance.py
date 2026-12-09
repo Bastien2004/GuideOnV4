@@ -14,7 +14,7 @@ from utils.botbancmd import verifier_ban_utilisateur
 from utils.container_universel import error_container
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
-from utils.managers.eco_manager import get_balance, get_rank, load_eco_config
+from utils.managers.eco_manager import get_balance, load_eco_config
 from utils.track_commande import tracker_commande
 
 from views.eco.balance_view import build_balance_view
@@ -60,8 +60,8 @@ async def eco_balance(interaction: discord.Interaction, membre: Optional[discord
     try:
         cfg = await load_eco_config(interaction.guild.id)
         balance = await get_balance(interaction.guild.id, target.id)
-        rank = await get_rank(interaction.guild.id, target.id) if cfg["leaderboard_enabled"] else None
-        view = build_balance_view(target, balance, cfg, rank)
+        # Le rang n'est plus affiché : pas de requête de classement inutile.
+        view = build_balance_view(target, balance, cfg)
 
         await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 

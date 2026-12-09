@@ -43,7 +43,7 @@ async def create_top_view(guild: discord.Guild, author_id: Optional[int]) -> Bas
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    c.add_item(TextDisplay(f" {EMOJI_STATS} Statistiques de l'économie"))
+    c.add_item(TextDisplay(f"# {EMOJI_STATS} Statistiques de l'économie"))
     c.add_item(Separator())
 
     richest = st["richest"]

@@ -35,11 +35,11 @@ def item_effect(item: dict, guild: Optional[discord.Guild]) -> str:
     t = item["type"]
     label, emoji = TYPE_LABELS.get(t, (t, "•"))
     if t == "role":
-        return f"{emoji} Rôle {role_text(guild, item.get('role_id'))}"
+        return f"`{emoji}` **Type** : Rôle {role_text(guild, item.get('role_id'))}"
     if t == "temp_role":
-        return f"{emoji} Rôle {role_text(guild, item.get('role_id'))} pendant **{format_item_duration(item.get('duration_seconds'))}**"
+        return f"`{emoji}` **Type** : Rôle {role_text(guild, item.get('role_id'))} pendant **{format_item_duration(item.get('duration_seconds'))}**"
     if t == "boost":
-        return f"{emoji} {boost_label(item.get('boost_target'))} **x{item.get('multiplier') or '?'}** pendant **{format_item_duration(item.get('duration_seconds'))}**"
+        return f"`{emoji}` **Type** : {boost_label(item.get('boost_target'))} **x{item.get('multiplier') or '?'}** pendant **{format_item_duration(item.get('duration_seconds'))}**"
     return f"`{emoji}` **Type** : {'utilisable' if item.get('usable') else 'collectionnable'}"
 
 
