@@ -1,10 +1,19 @@
 """
-cogs/eco/eco_drop.py — Commande /eco drop : lance un drop dans un salon (admin).
+cogs/eco/eco_drop.py — /eco drop <récompense> : lance un drop dans un salon (admin).
 
-Récompense au choix : argent, un article de /eco articles, des invitations
-bonus (système d'invitations) ou de l'EXP (système d'EXP). Le premier qui
-clique sur « Récupérer » gagne, ou les N premiers avec `gagnants`. Le drop
-se ferme à la fin de la durée (cf. cogs/events/eco_drop_listener.py).
+Une sous-commande par récompense (Paul, 2026-12), chacune avec UNIQUEMENT
+ses options — Discord ne sait pas masquer une option selon le choix d'une
+autre, d'où la fin de l'ancienne option `recompense` + `montant`/`article` :
+  /eco drop argent       montant
+  /eco drop article      article (liste des articles de la boutique)
+  /eco drop invitations  nombre
+  /eco drop exp          quantite
+  + pour toutes : gagnants, duree, salon.
+
+Le premier qui clique sur « Récupérer » gagne, ou les N premiers avec
+`gagnants`. Le drop se ferme à la fin de la durée (cf.
+cogs/events/eco_drop_listener.py). Une seule clé de maintenance pour les 4 :
+« eco_drop ».
 """
 
 from __future__ import annotations
@@ -30,12 +39,6 @@ from views.eco.drop_view import build_drop_view, reward_label
 
 log = logging.getLogger(__name__)
 
-REWARD_CHOICES = [
-    app_commands.Choice(name="💰 Argent", value="money"),
-    app_commands.Choice(name="📦 Article de la boutique", value="item"),
-    app_commands.Choice(name="🎟️ Invitations bonus", value="invites"),
-    app_commands.Choice(name="✨ EXP bonus", value="exp"),
-]
 MAX_AMOUNT = {"money": drops.MAX_MONEY, "invites": drops.MAX_INVITES, "exp": drops.MAX_EXP}
 
 
@@ -91,30 +94,12 @@ async def validate_drop(guild: discord.Guild, kind: str, amount: Optional[int], 
 
 
 # ============================================================
-# 🎉 Commande : /eco drop
+# 🚀 Lancement commun aux 4 sous-commandes
 # ============================================================
 
-@app_commands.guild_only()
-@app_commands.checks.cooldown(1, 10)
-@app_commands.command(name="drop", description="🎉 Lance un drop : le premier à cliquer gagne la récompense")
-@app_commands.describe(
-    recompense="Ce que gagne le membre",
-    montant="Argent, nombre d'invitations ou d'EXP (pas pour un article)",
-    article="Article de la boutique à gagner (récompense « Article »)",
-    gagnants="Nombre de gagnants : les N premiers à cliquer (1 par défaut, 20 max)",
-    duree="Durée du drop en minutes (10 par défaut, 1440 max)",
-    salon="Salon du drop (celui-ci par défaut)",
-)
-@app_commands.choices(recompense=REWARD_CHOICES)
-@app_commands.autocomplete(article=_article_autocomplete)
-async def eco_drop(
-    interaction: discord.Interaction,
-    recompense: app_commands.Choice[str],
-    montant: Optional[app_commands.Range[int, 1, 1_000_000_000]] = None,
-    article: Optional[str] = None,
-    gagnants: Optional[app_commands.Range[int, 1, 20]] = 1,
-    duree: Optional[app_commands.Range[int, 1, 1440]] = 10,
-    salon: Optional[discord.TextChannel] = None,
+async def launch_drop(
+    interaction: discord.Interaction, kind: str, *, amount: Optional[int] = None, article: Optional[str] = None,
+    gagnants: Optional[int] = 1, duree: Optional[int] = 10, salon: Optional[discord.TextChannel] = None,
 ) -> None:
 
     # 🛡️ Vérification ban utilisateur.
@@ -140,8 +125,7 @@ async def eco_drop(
 
     guild = interaction.guild
     channel = salon or interaction.channel
-    kind = recompense.value
-    error, item = await validate_drop(guild, kind, montant, article, channel)
+    error, item = await validate_drop(guild, kind, amount, article, channel)
     if error:
         await interaction.followup.send(view=error_container(error), ephemeral=True)
         return
@@ -150,7 +134,7 @@ async def eco_drop(
     try:
         drop = await drops.create_drop(
             guild.id, channel.id, interaction.user.id, reward_type=kind,
-            amount=montant if kind != "item" else None, item=item,
+            amount=amount if kind != "item" else None, item=item,
             winners_max=gagnants or 1, duration_minutes=duree or 10,
         )
         cfg = await load_eco_config(guild.id)
@@ -181,9 +165,83 @@ async def eco_drop(
 
 
 # ============================================================
+# 🎉 Groupe : /eco drop
+# ============================================================
+
+eco_drop = app_commands.Group(
+    name="drop",
+    description="🎉 Lance un drop : le premier à cliquer gagne la récompense",
+    guild_only=True,
+)
+
+_COMMON = dict(
+    gagnants="Nombre de gagnants : les N premiers à cliquer (1 par défaut, 20 max)",
+    duree="Durée du drop en minutes (10 par défaut, 1440 max)",
+    salon="Salon du drop (celui-ci par défaut)",
+)
+Winners = app_commands.Range[int, 1, drops.MAX_WINNERS]
+Minutes = app_commands.Range[int, 1, drops.MAX_DURATION_MINUTES]
+
+
+@eco_drop.command(name="argent", description="💰 Drop d'argent")
+@app_commands.checks.cooldown(1, 10)
+@app_commands.describe(montant="Montant d'argent à gagner", **_COMMON)
+async def drop_argent(
+    interaction: discord.Interaction,
+    montant: app_commands.Range[int, 1, drops.MAX_MONEY],
+    gagnants: Optional[Winners] = 1,
+    duree: Optional[Minutes] = 10,
+    salon: Optional[discord.TextChannel] = None,
+) -> None:
+    await launch_drop(interaction, "money", amount=montant, gagnants=gagnants, duree=duree, salon=salon)
+
+
+@eco_drop.command(name="article", description="📦 Drop d'un article de la boutique")
+@app_commands.checks.cooldown(1, 10)
+@app_commands.describe(article="Article de la boutique à gagner", **_COMMON)
+@app_commands.autocomplete(article=_article_autocomplete)
+async def drop_article(
+    interaction: discord.Interaction,
+    article: str,
+    gagnants: Optional[Winners] = 1,
+    duree: Optional[Minutes] = 10,
+    salon: Optional[discord.TextChannel] = None,
+) -> None:
+    await launch_drop(interaction, "item", article=article, gagnants=gagnants, duree=duree, salon=salon)
+
+
+@eco_drop.command(name="invitations", description="🎟️ Drop d'invitations bonus (système d'invitations)")
+@app_commands.checks.cooldown(1, 10)
+@app_commands.describe(nombre="Nombre d'invitations bonus à gagner", **_COMMON)
+async def drop_invitations(
+    interaction: discord.Interaction,
+    nombre: app_commands.Range[int, 1, drops.MAX_INVITES],
+    gagnants: Optional[Winners] = 1,
+    duree: Optional[Minutes] = 10,
+    salon: Optional[discord.TextChannel] = None,
+) -> None:
+    await launch_drop(interaction, "invites", amount=nombre, gagnants=gagnants, duree=duree, salon=salon)
+
+
+@eco_drop.command(name="exp", description="✨ Drop d'EXP bonus (système d'EXP)")
+@app_commands.checks.cooldown(1, 10)
+@app_commands.describe(quantite="Quantité d'EXP à gagner", **_COMMON)
+async def drop_exp(
+    interaction: discord.Interaction,
+    quantite: app_commands.Range[int, 1, drops.MAX_EXP],
+    gagnants: Optional[Winners] = 1,
+    duree: Optional[Minutes] = 10,
+    salon: Optional[discord.TextChannel] = None,
+) -> None:
+    await launch_drop(interaction, "exp", amount=quantite, gagnants=gagnants, duree=duree, salon=salon)
+
+
+# ============================================================
 # ❌ Gestion des erreurs
 # ============================================================
 
-@eco_drop.error
-async def eco_drop_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
+async def _drop_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
     await handle_app_command_error(interaction, error)
+
+for _cmd in (drop_argent, drop_article, drop_invitations, drop_exp):
+    _cmd.error(_drop_error)

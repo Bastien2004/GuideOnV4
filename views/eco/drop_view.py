@@ -53,31 +53,46 @@ def reward_label(drop: dict, cfg: dict) -> str:
     return f"{emoji} **{name}**" if emoji else f"📦 **{name}**"
 
 
+def _winners_line(winners: list[int], n: int) -> str:
+    label = "Gagnant" if n == 1 else "Gagnants"
+    if not winners:
+        return f"`🏆` **{label}** (0/{n})"
+    return f"`🏆` **{label}** ({len(winners)}/{n}) : " + ", ".join(f"<@{u}>" for u in winners)
+
+
 def build_drop_view(drop: dict, cfg: dict, winners: list[int]) -> LayoutView:
-    """Message public du drop (ouvert ou terminé)."""
+    """Message public du drop (ouvert ou terminé).
+
+    Style des logs éco (Paul, 2026-12) : une ligne par info, chacune
+    précédée de son emoji entre `…`.
+    """
     ended = drop.get("ended_at") is not None
+    n = drop["winners_max"]
     view = LayoutView(timeout=None)
     c = eco_container()
-    n = drop["winners_max"]
+
+    lines = [f"`🎁` **Récompense** : {reward_label(drop, cfg)}"]
     if not ended:
         c.add_item(TextDisplay(f"# {EMOJI_DROP} Drop !"))
-        c.add_item(Separator())
         rule = "Le **premier** à cliquer l'emporte !" if n == 1 else f"Les **{n} premiers** à cliquer l'emportent !"
-        c.add_item(TextDisplay(
-            f"**Récompense** : {reward_label(drop, cfg)}\n{rule}\n"
-            f"-# ⏳ Fin <t:{int(drop['expires_at'].timestamp())}:R>"
-        ))
+        lines.append(_winners_line(winners, n))
+        lines.append(f"`⏳` **Fin** : <t:{int(drop['expires_at'].timestamp())}:R>")
+        if drop.get("created_by"):
+            lines.append(f"`🛡️` **Par** : <@{drop['created_by']}>")
+        lines.append(f"-# `👉` {rule}")
     else:
         c.add_item(TextDisplay(f"# {EMOJI_DROP} Drop terminé"))
-        c.add_item(Separator())
-        c.add_item(TextDisplay(f"**Récompense** : {reward_label(drop, cfg)}"))
-    if winners:
-        c.add_item(TextDisplay(
-            f"🏆 **Gagnant{'s' if len(winners) > 1 else ''}** ({len(winners)}/{n}) : " + ", ".join(f"<@{u}>" for u in winners)
-        ))
-    elif ended:
-        c.add_item(TextDisplay("-# 😔 Personne n'a récupéré ce drop à temps."))
+        if winners:
+            lines.append(_winners_line(winners, n))
+        else:
+            lines.append("`😔` Personne n'a récupéré ce drop à temps.")
+        lines.append(f"`⏳` **Terminé** : <t:{int(drop['ended_at'].timestamp())}:R>")
+        if drop.get("created_by"):
+            lines.append(f"`🛡️` **Par** : <@{drop['created_by']}>")
     c.add_item(Separator())
+    c.add_item(TextDisplay("\n".join(lines)))
+    c.add_item(Separator())
+
     button = DropClaimButton(drop["id"])
     button.item.disabled = ended
     if ended:

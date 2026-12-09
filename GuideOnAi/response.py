@@ -181,7 +181,7 @@ RESPONSES = {
     "eco_articles": "Utilise `/eco articles` — crée et gère les articles de la boutique (administrateur).",
     "eco_config_shop": "Utilise `/eco config_shop` — personnalise la boutique : titre, description, couleur, image Gold+ (administrateur).",
     "eco_top": "Utilise `/eco top` — statistiques de l'économie : argent en circulation, distribué aujourd'hui, moyenne, inventaires (administrateur).",
-    "eco_drop": "Utilise `/eco drop` — lance un drop (argent, article, invitations ou EXP) : le premier à cliquer gagne (administrateur).",
+    "eco_drop": "Utilise `/eco drop argent`, `/eco drop article`, `/eco drop invitations` ou `/eco drop exp` — lance un drop : le premier à cliquer gagne (administrateur).",
     "eco_inv_admin": "Utilise `/eco inv_admin` — ajoute, retire ou réinitialise l'inventaire d'un membre (administrateur).",
     "mod_purge": "Utilise `/mod purge` — nettoie complétement un salon (soumis aux permissions /mod).",
     "rappel_create": "Utilise `/rappel create` — crée un rappel personnel.",

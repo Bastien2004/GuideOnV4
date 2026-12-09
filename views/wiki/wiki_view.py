@@ -178,7 +178,7 @@ CATEGORIES: dict[str, dict] = {
                 ("eco articles",         "🛒 Gère les articles de la boutique"),
                 ("eco config_shop",      "🎨 Personnalise la boutique"),
                 ("eco top",              "📊 Statistiques de l'économie"),
-                ("eco drop",             "🎉 Lance un drop dans un salon"),
+                ("eco drop",             "🎉 Lance un drop : argent, article, invitations ou EXP"),
                 ("eco inv_admin",        "🎒 Gère l'inventaire d'un membre"),
             ],
         },
