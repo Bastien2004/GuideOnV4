@@ -70,7 +70,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
-from cogs.api.base import app, require_token
+from cogs.api.base import app, limiter, require_token
 from utils.boutique.gold_manager import is_gold
 from utils.managers import bot_ban_manager
 from utils.managers import bienvenue_manager as bienvenue_mgr
@@ -2393,5 +2393,81 @@ async def medialink_rule_delete(rule_id: int, ctx: GuildCtx = Depends(guild_acce
 # ============================================================
 # 🔌 Enregistrement
 # ============================================================
+
+
+# ============================================================
+# 🔎 LOOKUP — noms et images Discord à partir d'IDs  [AJOUT SITE]
+# Utilisé par /admin/boutique et la page Équipe du site.
+# Hors du préfixe /dashboard : route POST /lookup, jeton Bearer seul
+# (pas de X-Discord-User-Id, le site l'appelle pour ses pages admin).
+# Ne renvoie que des infos publiques : nom, pseudo, avatar d'un membre ;
+# nom et icône d'un serveur où le bot est présent. Le site met 6 h en cache.
+# ============================================================
+
+_LOOKUP_MAX_IDS = 100               # IDs par requête
+_LOOKUP_MAX_FETCH_PER_REQUEST = 25  # appels fetch_user (API Discord) par requête
+_LOOKUP_MAX_FETCH_PER_MINUTE = 300  # appels fetch_user pour tout le bot
+_lookup_fetch_times: deque[float] = deque()
+
+
+class LookupBody(_Body):
+    ids: list[Snowflake] = Field(min_length=1, max_length=_LOOKUP_MAX_IDS)
+
+
+def _lookup_may_fetch() -> bool:
+    """Quota global sur une minute glissante : protège le bot du rate limit Discord."""
+    now = time.monotonic()
+    while _lookup_fetch_times and now - _lookup_fetch_times[0] > 60:
+        _lookup_fetch_times.popleft()
+    if len(_lookup_fetch_times) >= _LOOKUP_MAX_FETCH_PER_MINUTE:
+        return False
+    _lookup_fetch_times.append(now)
+    return True
+
+
+async def _lookup_resolve(bot: Any, ids: list[int]) -> dict[str, dict]:
+    results: dict[str, dict] = {}
+    fetched = 0
+
+    for snowflake in ids:
+        key = str(snowflake)
+
+        guild = bot.get_guild(snowflake)
+        if guild is not None:
+            results[key] = {
+                "type": "guild",
+                "name": guild.name,
+                "username": None,
+                "image_url": guild.icon.with_size(128).url if guild.icon else None,
+            }
+            continue
+
+        user = bot.get_user(snowflake)
+        if user is None and fetched < _LOOKUP_MAX_FETCH_PER_REQUEST and _lookup_may_fetch():
+            fetched += 1
+            try:
+                user = await bot.fetch_user(snowflake)
+            except discord.NotFound:
+                user = None
+            except discord.HTTPException as exc:
+                log.warning("[LOOKUP] fetch_user %s impossible : %s", snowflake, exc.status)
+                user = None
+
+        if user is not None:
+            results[key] = {
+                "type": "user",
+                "name": user.global_name or user.name,
+                "username": user.name,
+                "image_url": user.display_avatar.with_size(128).url,
+            }
+
+    return results
+
+
+@app.post("/lookup", dependencies=[Depends(require_token)], response_class=_SafeJSONResponse)
+@limiter.limit("30/minute")
+async def lookup(request: Request, payload: LookupBody):
+    ids = list(dict.fromkeys(payload.ids))  # sans doublons, ordre conservé
+    return {"results": await _run(_lookup_resolve(_bot(), ids), timeout=20.0)}
 
 app.include_router(router)
