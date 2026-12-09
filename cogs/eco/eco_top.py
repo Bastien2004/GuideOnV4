@@ -35,7 +35,7 @@ async def eco_top(interaction: discord.Interaction) -> None:
         return
 
     # 🔐 Vérification Administrateur.
-    if not await check_admin(interaction, "voir les **statistiques** de l'économie"):
+    if not await check_admin(interaction, "voir les **statistiques** du système d'économie"):
         return
 
     # 🕒 Defer.
@@ -54,6 +54,7 @@ async def eco_top(interaction: discord.Interaction) -> None:
     try:
         view = await create_top_view(interaction.guild, interaction.user.id)
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        
     except Exception:
         log.exception("[ECO_TOP] Ouverture de l'interface échouée (guild=%s)", interaction.guild.id)
         await interaction.followup.send(view=error_container("Impossible d'afficher les **statistiques**."), ephemeral=True)

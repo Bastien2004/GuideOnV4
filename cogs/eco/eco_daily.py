@@ -53,9 +53,9 @@ async def eco_daily(interaction: discord.Interaction) -> None:
         cfg = await load_eco_config(interaction.guild.id)
         await interaction.followup.send(
             view=success_container(
-                f"Tu as reçu **{money(result.amount_applied, cfg)}** !"
+                f"Félicitation ! Tu viens de recevoir **{money(result.amount_applied, cfg)}** !"
                 + (f" 🚀 *(boost x{result.multiplier})*" if result.multiplier > 1 else "") + "\n"
-                f"-# ➥ Nouveau solde : **{money(result.new_balance, cfg)}**"
+                f"➥ Nouveau solde : **{money(result.new_balance, cfg)}** 💵"
             ),
             ephemeral=True,
         )
@@ -73,10 +73,7 @@ async def eco_daily(interaction: discord.Interaction) -> None:
     except Exception:
         log.exception("[ECO_DAILY] Échec de la récompense quotidienne (guild=%s, user=%s)", interaction.guild.id, interaction.user.id)
 
-        await interaction.followup.send(
-            view=error_container("Impossible de récupérer ta **récompense**."),
-            ephemeral=True,
-        )
+        await interaction.followup.send(view=error_container("Impossible de récupérer ta **récompense quotidienne**."), ephemeral=True)
 
 
 # ============================================================

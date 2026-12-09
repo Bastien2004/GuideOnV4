@@ -1,12 +1,7 @@
 """
-views/eco/top_view.py — Statistiques du système d'économie (/eco top, admin, privé).
-
-  - Argent en circulation, nombre de comptes, moyenne, médiane, plus riche.
-  - Aujourd'hui (depuis minuit, heure de Paris) : argent créé par source
-    (daily, messages, vocal, drops, ajouts admin, remboursements), retiré,
-    dépensé en boutique, échangé entre membres.
-  - Inventaires : éléments détenus, par article (nombre et détenteurs).
+views/eco/top_view.py — Statistiques du système d'économie.
 """
+
 from __future__ import annotations
 
 from typing import Optional
@@ -26,6 +21,12 @@ from views.eco.eco_style import eco_container
 
 INVENTORY_LINES = 15
 
+EMOJI_STATS = "<:Stat:1547703142466982039>"
+EMOJI_DATA = "<:Up:1547703175061180607>"
+EMOJI_JOUR = "<:calendrier:1511260222042148955>"
+EMOJI_REFRESH = "<:recharger:1495444327629852703>"
+EMOJI_INVENTAIRE = "<:fichier:1495446721520730242>"
+
 
 def _present_ids(guild: discord.Guild) -> Optional[set[int]]:
     """Membres présents si le bot connaît toute la liste (sinon : pas de filtre)."""
@@ -42,37 +43,37 @@ async def create_top_view(guild: discord.Guild, author_id: Optional[int]) -> Bas
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    c.add_item(TextDisplay(f"# 📊 Statistiques de l'économie\n-# {safe_text(guild.name)}"))
+    c.add_item(TextDisplay(f" {EMOJI_STATS} Statistiques de l'économie"))
     c.add_item(Separator())
 
     richest = st["richest"]
     lines = [
-        f"💰 **En circulation** : {money(st['circulation'], cfg)}",
-        f"👥 **Membres avec de l'argent** : {st['accounts']}",
-        f"📈 **Moyenne** : {money(st['average'], cfg)} · **Médiane** : {money(st['median'], cfg)}",
+        f"`💰` **En circulation** : {money(st['circulation'], cfg)}",
+        f"`👥` **Membres avec de l'argent** : {st['accounts']}",
+        f"`📈` **Moyenne** : {money(st['average'], cfg)} · **Médiane** : {money(st['median'], cfg)}",
     ]
     if richest:
-        lines.append(f"🏆 **Plus riche** : <@{richest[0]}> ({money(richest[1], cfg)})")
-    c.add_item(TextDisplay("### 🏦 Vue d'ensemble\n" + "\n".join(lines)))
+        lines.append(f"`🏆` **Plus riche** : <@{richest[0]}> ({money(richest[1], cfg)})")
+    c.add_item(TextDisplay(f"### {EMOJI_DATA} __Vue d'ensemble__\n" + "\n".join(lines)))
     c.add_item(Separator())
 
     ct = st["created_today"]
     sources = [
-        ("🎁 Daily", ct["daily"], f" ({st['dailies_today']} réclamé{'s' if st['dailies_today'] > 1 else ''})"),
-        ("💬 Messages", ct["messages"], ""),
-        ("🎙️ Vocal", ct["voice"], ""),
-        ("🎉 Drops", ct["drop"], ""),
-        ("🛠️ Ajouts admin", ct["admin_add"], ""),
-        ("↩️ Remboursements", ct["refund"], ""),
+        ("`🎁` Daily", ct["daily"], f" ({st['dailies_today']} réclamé{'s' if st['dailies_today'] > 1 else ''})"),
+        ("`💬` Messages", ct["messages"], ""),
+        ("`🎙️` Vocal", ct["voice"], ""),
+        ("`🎉` Drops", ct["drop"], ""),
+        ("`🛠️` Ajouts admin", ct["admin_add"], ""),
+        ("`↩️` Remboursements", ct["refund"], ""),
     ]
-    today = [f"**Distribué** : **{money(st['created_today_total'], cfg)}**"]
+    today = [f"• **Distribué** : **{money(st['created_today_total'], cfg)}**"]
     today += [f"-# ➥ {label} : {money(v, cfg)}{extra}" for label, v, extra in sources if v]
     today += [
-        f"**Dépensé en boutique** : {money(st['spent_today'], cfg)}",
-        f"**Retiré par les admins** : {money(st['removed_today'], cfg)}",
-        f"**Dons entre membres** : {money(st['transfers_today'], cfg)}",
+        f"• **Dépensé en boutique** : {money(st['spent_today'], cfg)}",
+        f"• **Retiré par les admins** : {money(st['removed_today'], cfg)}",
+        f"• **Dons entre membres** : {money(st['transfers_today'], cfg)}",
     ]
-    c.add_item(TextDisplay("### 🗓️ Aujourd'hui\n-# Depuis minuit (heure de Paris).\n" + "\n".join(today)))
+    c.add_item(TextDisplay(f"### {EMOJI_JOUR} Données du jour\n" + "\n".join(today)))
     c.add_item(Separator())
 
     total_items = sum(g["count"] for g in inv)
@@ -88,13 +89,13 @@ async def create_top_view(guild: discord.Guild, author_id: Optional[int]) -> Bas
         inv_txt = f"**{total_items}** élément{'s' if total_items > 1 else ''} dans les inventaires :\n" + "\n".join(inv_lines)
     else:
         inv_txt = "-# Aucun élément dans les inventaires."
-    c.add_item(TextDisplay("### 🎒 Inventaires\n" + inv_txt))
+    c.add_item(TextDisplay(f"### {EMOJI_INVENTAIRE} Inventaires\n" + inv_txt))
     c.add_item(Separator())
 
-    btn = Button(label="Actualiser", style=ButtonStyle.secondary, emoji="🔄")
+    btn = Button(label="Actualiser", style=ButtonStyle.secondary, emoji=EMOJI_REFRESH)
     btn.callback = _cb_refresh(author_id)
     c.add_item(ActionRow(btn))
-    c.add_item(TextDisplay("-# Membres partis non comptés · GuideOn Studio"))
+    c.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(c)
     return view
 
@@ -109,6 +110,5 @@ def _cb_refresh(author_id: Optional[int]):
             await interaction.response.send_message(
                 view=error_container("Vous devez être **Administrateur** pour effectuer cette **action**."), ephemeral=True)
             return
-        await interaction.response.edit_message(view=await create_top_view(interaction.guild, author_id),
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await interaction.response.edit_message(view=await create_top_view(interaction.guild, author_id), allowed_mentions=discord.AllowedMentions.none())
     return cb
