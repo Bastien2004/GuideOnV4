@@ -1,7 +1,5 @@
 """
-cogs/eco/eco_inv_admin.py — Commande /eco inv_admin <membre> : gère l'inventaire d'un membre (admin, privé).
-
-Ajouter un article (offert), retirer un élément, réinitialiser l'inventaire.
+cogs/eco/eco_inv_admin.py — Permet de gérer l'inventaire d'un utilisateur (ajouter, retirer, réinitialiser).
 """
 
 from __future__ import annotations
@@ -29,7 +27,7 @@ log = logging.getLogger(__name__)
 
 @app_commands.guild_only()
 @app_commands.checks.cooldown(1, 10)
-@app_commands.command(name="inv_admin", description="🎒 Gère l'inventaire d'un membre (ajouter, retirer, réinitialiser)")
+@app_commands.command(name="inv_admin", description="🎒 Gère l'inventaire d'un membre")
 @app_commands.describe(membre="Le membre dont tu veux gérer l'inventaire")
 async def eco_inv_admin(interaction: discord.Interaction, membre: discord.Member) -> None:
 
@@ -41,7 +39,7 @@ async def eco_inv_admin(interaction: discord.Interaction, membre: discord.Member
     if not await check_admin(interaction, "gérer l'**inventaire** d'un membre"):
         return
 
-    # 🤖 Refus des bots (avant le defer : erreur privée immédiate).
+    # 🤖 Refus des bots.
     if membre.bot:
         await interaction.response.send_message(
             view=error_container("Les **bots** n'ont pas d'inventaire."), ephemeral=True)
@@ -63,6 +61,7 @@ async def eco_inv_admin(interaction: discord.Interaction, membre: discord.Member
     try:
         view = await create_inv_admin_view(interaction.guild, membre, interaction.user.id)
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    
     except Exception:
         log.exception("[ECO_INV_ADMIN] Ouverture de l'interface échouée (guild=%s, target=%s)", interaction.guild.id, membre.id)
         await interaction.followup.send(view=error_container("Impossible d'ouvrir l'**inventaire** de ce membre."), ephemeral=True)

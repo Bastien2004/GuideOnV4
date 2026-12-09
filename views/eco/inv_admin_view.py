@@ -1,15 +1,7 @@
 """
-views/eco/inv_admin_view.py — /eco inv_admin <membre> : gérer l'inventaire d'un membre (admin, privé).
-
-  - ➕ Ajouter : un article de /eco articles (même masqué), OFFERT : gratuit,
-    sans toucher au stock ni à la limite par membre. Le rôle est donné ; si
-    Discord refuse, l'ajout est annulé.
-  - ➖ Retirer : un élément de l'inventaire, sans remboursement. Le rôle est
-    retiré s'il n'est plus dû par un autre élément.
-  - 🗑️ Réinitialiser : vide tout l'inventaire (confirmation dans l'interface).
-
-Chaque action est journalisée dans les logs économie.
+views/eco/inv_admin_view.py — Gère l'inventaire d'un membre (ajouter, retirer, réinitialiser).
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,9 +15,7 @@ from utils.container_universel import error_container
 from utils.eco_inventory import give_granted_role, remove_items_roles
 from utils.managers.eco_log_manager import log_inventory_change
 from utils.managers.eco_manager import EcoError
-from utils.managers.eco_shop_manager import (
-    TYPE_LABELS, get_inventory, get_item, grant_item, list_items, reset_inventory, revoke_purchase, select_emoji,
-)
+from utils.managers.eco_shop_manager import TYPE_LABELS, get_inventory, get_item, grant_item, list_items, reset_inventory, revoke_purchase, select_emoji
 from utils.perm_admin import is_admin
 
 from views._components.base_view import BaseLayoutView
@@ -37,6 +27,13 @@ log = logging.getLogger(__name__)
 SOURCE_LABELS = {"shop": "acheté", "admin": "offert", "drop": "drop"}
 LIST_MAX = 20
 
+EMOJI_INV = "<:investment:1558435075698327562>"
+EMOJI_ADD = "<:plus:1495444111505752154>"
+EMOJI_REMOVE = "<:moins:1508532114465882285>"
+EMOJI_RESET = "<:recharger:1495444327629852703>"
+EMOJI_WARNING = "<:erreur:1495443907281031359>"
+EMOJI_ANNULER = "<:annuler:1495444256754761979>"
+
 
 def _describe(p: dict) -> str:
     parts = [TYPE_LABELS.get(p["item_type"], (p["item_type"], ""))[0], SOURCE_LABELS.get(p.get("source") or "shop", "acheté")]
@@ -47,55 +44,47 @@ def _describe(p: dict) -> str:
     return " · ".join(parts)
 
 
-async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, author_id: Optional[int], *,
-                                notice: Optional[str] = None) -> BaseLayoutView:
+async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, author_id: Optional[int]) -> BaseLayoutView:
     inventory = await get_inventory(guild.id, target.id)
     items = await list_items(guild.id)
 
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    c.add_item(TextDisplay(f"# 🎒 Inventaire de {safe_text(target.display_name)}\n-# {target.mention} · gestion admin"))
+    
+    c.add_item(TextDisplay(f"# {EMOJI_INV} Inventaire de {target.mention}"))
     c.add_item(Separator())
-    if notice:
-        c.add_item(TextDisplay(notice))
-        c.add_item(Separator())
 
     if inventory:
-        lines = [f"➥ {item_title(p, name_key='item_name', emoji_key='item_emoji')} · {_describe(p)}" for p in inventory[:LIST_MAX]]
+        lines = [f"➥ {item_title(p, name_key='item_name', emoji_key='item_emoji')}" for p in inventory[:LIST_MAX]]
+        
         if len(inventory) > LIST_MAX:
             lines.append(f"-# … et {len(inventory) - LIST_MAX} autre(s).")
-        c.add_item(TextDisplay(f"**{len(inventory)}** élément{'s' if len(inventory) > 1 else ''} :\n" + "\n".join(lines)))
+
+        c.add_item(TextDisplay(f"**Inventaire** :\n" + "\n".join(lines)))
+    
     else:
         c.add_item(TextDisplay("-# 🐦 Inventaire vide."))
     c.add_item(Separator())
 
     if items:
-        add = Select(placeholder="➕ Ajouter un article (offert)", options=[
-            SelectOption(label=i["name"][:100], value=str(i["id"]), emoji=select_emoji(i.get("emoji")),
-                         description=(TYPE_LABELS.get(i["type"], (i["type"], ""))[0]
-                                      + ("" if i["enabled"] else " · masqué"))[:100])
-            for i in items[:25]
-        ])
+        add = Select(placeholder=f" {EMOJI_ADD} Ajouter un article (offert)", options=[SelectOption(label=i["name"][:100], value=str(i["id"]), emoji=select_emoji(i.get("emoji")), description=(TYPE_LABELS.get(i["type"], (i["type"], ""))[0] + ("" if i["enabled"] else " · masqué"))[:100]) for i in items[:25]])
         add.callback = _cb_add(guild, target.id, author_id, add)
         c.add_item(ActionRow(add))
+    
     else:
-        c.add_item(TextDisplay("-# Aucun article : crée-en avec /eco articles pour pouvoir en offrir."))
+        c.add_item(TextDisplay("-# Aucun article disponible."))
 
     if inventory:
-        rem = Select(placeholder="➖ Retirer un élément", options=[
-            SelectOption(label=p["item_name"][:100], value=str(p["id"]), emoji=select_emoji(p.get("item_emoji")),
-                         description=_describe(p).split(" · fin")[0][:100])
-            for p in inventory[:25]
-        ])
+        rem = Select(placeholder=f"{EMOJI_REMOVE} Retirer un élément", options=[SelectOption(label=p["item_name"][:100], value=str(p["id"]), emoji=select_emoji(p.get("item_emoji")), description=_describe(p).split(" · fin")[0][:100]) for p in inventory[:25]])
         rem.callback = _cb_remove(guild, target.id, author_id, rem)
         c.add_item(ActionRow(rem))
 
-    reset = Button(label="Réinitialiser l'inventaire", style=ButtonStyle.danger,
-                   emoji="<:recharger:1495444327629852703>", disabled=not inventory)
+    reset = Button(label="Réinitialiser l'inventaire", style=ButtonStyle.danger, emoji=EMOJI_RESET, disabled=not inventory)
     reset.callback = _cb_reset_ask(guild, target.id, author_id)
     c.add_item(ActionRow(reset))
+    
     c.add_item(Separator())
-    c.add_item(TextDisplay("-# Ajout offert : gratuit, hors stock et hors limite · Retrait sans remboursement · GuideOn Studio"))
+    c.add_item(TextDisplay("GuideOn Studio"))
     view.add_item(c)
     return view
 
@@ -103,15 +92,13 @@ async def create_inv_admin_view(guild: discord.Guild, target: discord.Member, au
 def create_reset_confirm_view(guild: discord.Guild, target_id: int, author_id: Optional[int], count: int) -> BaseLayoutView:
     view = BaseLayoutView(owner_id=author_id, timeout=600)
     c = eco_container()
-    c.add_item(TextDisplay("# ⚠️ Réinitialiser l'inventaire"))
+    c.add_item(TextDisplay(f"# {EMOJI_WARNING} Réinitialiser l'inventaire"))
     c.add_item(Separator())
-    c.add_item(TextDisplay(
-        f"Retirer les **{count}** élément(s) de l'inventaire de <@{target_id}> ?\n"
-        "-# Sans remboursement. Les rôles donnés par ces éléments sont retirés."
-    ))
-    ok = Button(label="Réinitialiser", style=ButtonStyle.danger, emoji="<:recharger:1495444327629852703>")
+    c.add_item(TextDisplay(f"Retirer les **{count}** élément(s) de l'inventaire de <@{target_id}> ?"))
+
+    ok = Button(label="Réinitialiser", style=ButtonStyle.danger, emoji=EMOJI_RESET)
     ok.callback = _cb_reset_confirm(guild, target_id, author_id)
-    no = Button(label="Annuler", style=ButtonStyle.secondary)
+    no = Button(label="Annuler", style=ButtonStyle.secondary, emoji=EMOJI_ANNULER)
     no.callback = _cb_back(guild, target_id, author_id)
     c.add_item(ActionRow(ok, no))
     view.add_item(c)
@@ -162,6 +149,7 @@ def _cb_add(guild: discord.Guild, target_id: int, author_id, select: Select):
         if not await check(interaction):
             return
         member = await _member(interaction, guild, target_id)
+        
         if member is None:
             return
         try:
@@ -169,21 +157,21 @@ def _cb_add(guild: discord.Guild, target_id: int, author_id, select: Select):
         except (IndexError, ValueError):
             return
         item = await get_item(guild.id, item_id)
+        
         if item is None:
             await interaction.response.send_message(view=error_container("Cet article **n'existe plus**."), ephemeral=True)
             return
         try:
-            purchase = await grant_item(guild.id, member.id, item_id,
-                                        member_role_ids=[r.id for r in member.roles], source="admin")
+            purchase = await grant_item(guild.id, member.id, item_id, member_role_ids=[r.id for r in member.roles], source="admin")
         except EcoError as exc:
             await interaction.response.send_message(view=error_container(str(exc)), ephemeral=True)
             return
         problem = await give_granted_role(guild, member, purchase, reason=f"Inventaire : article offert par {interaction.user}")
+        
         if problem:
             await interaction.response.send_message(view=error_container(f"Ajout **annulé** : {problem}"), ephemeral=True)
             return
-        await _show(interaction, guild, member, author_id,
-                    f"✅ {item_title(item)} **ajouté** à l'inventaire.")
+        await _show(interaction, guild, member, author_id, f"{item_title(item)} **ajouté** à l'inventaire.")
         await _log(guild, actor_id=interaction.user.id, target_id=member.id, action="add", purchases=[purchase])
     return cb
 
@@ -195,20 +183,24 @@ def _cb_remove(guild: discord.Guild, target_id: int, author_id, select: Select):
         if not await check(interaction):
             return
         member = await _member(interaction, guild, target_id)
+        
         if member is None:
             return
         try:
             purchase_id = int(select.values[0])
         except (IndexError, ValueError):
             return
+        
         removed = await revoke_purchase(guild.id, purchase_id)
         if removed is None or removed["user_id"] != member.id:
             await interaction.response.send_message(view=error_container("Cet élément n'est **plus dans l'inventaire**."), ephemeral=True)
             return
+        
         failed = await remove_items_roles(guild, member.id, [removed], reason=f"Inventaire : retiré par {interaction.user}")
         notice = f"✅ {item_title(removed, name_key='item_name', emoji_key='item_emoji')} **retiré** de l'inventaire."
         if failed:
-            notice += f"\n-# ⚠️ Je n'ai pas pu retirer le rôle <@&{failed[0]}> : à retirer à la main."
+            notice += f"\n-# {EMOJI_WARNING} Je n'ai pas pu retirer le rôle <@&{failed[0]}>."
+        
         await _show(interaction, guild, member, author_id, notice)
         await _log(guild, actor_id=interaction.user.id, target_id=member.id, action="remove", purchases=[removed])
     return cb
@@ -232,14 +224,18 @@ def _cb_reset_confirm(guild: discord.Guild, target_id: int, author_id):
         if not await check(interaction):
             return
         member = await _member(interaction, guild, target_id)
+        
         if member is None:
             return
+        
         removed = await reset_inventory(guild.id, member.id)
         failed = await remove_items_roles(guild, member.id, removed, reason=f"Inventaire réinitialisé par {interaction.user}")
         notice = f"✅ Inventaire **réinitialisé** : {len(removed)} élément(s) retiré(s)."
+        
         if failed:
-            notice += "\n-# ⚠️ Rôle(s) à retirer à la main : " + ", ".join(f"<@&{r}>" for r in failed)
+            notice += f"\n-# {EMOJI_WARNING} Rôle(s) à retirer à la main : " + ", ".join(f"<@&{r}>" for r in failed)
         await _show(interaction, guild, member, author_id, notice)
+        
         if removed:
             await _log(guild, actor_id=interaction.user.id, target_id=member.id, action="reset", purchases=removed)
     return cb
