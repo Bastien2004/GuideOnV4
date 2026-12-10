@@ -31,6 +31,8 @@ solde partagé à additionner).
 """
 from __future__ import annotations
 
+import asyncio
+from collections import defaultdict
 from datetime import datetime
 from typing import Optional
 
@@ -93,6 +95,12 @@ class ReminderNotFoundError(ReminderError):
 # ➕ Création
 # ============================================================
 
+# Un verrou par membre : deux formulaires confirmés en même temps comptaient
+# tous les deux « 2/3 » et créaient 4 rappels (audit 2026-12). Le bot tourne
+# en un seul processus : un verrou asyncio suffit.
+_user_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+
 async def create_reminder(
     *,
     user_id: int,
@@ -118,25 +126,29 @@ async def create_reminder(
     if requested_seconds > max_duration:
         raise ReminderDurationError(max_duration)
 
-    async with get_session() as session:
-        existing_ids = (
-            await session.execute(select(Reminder.id).where(Reminder.user_id == user_id))
-        ).all()
-        limit = max_pending_for(user_id)
-        if len(existing_ids) >= limit:
-            raise ReminderLimitError(limit)
+    async with _user_locks[user_id]:
+        async with get_session() as session:
+            existing_ids = (
+                await session.execute(select(Reminder.id).where(Reminder.user_id == user_id))
+            ).all()
+            limit = max_pending_for(user_id)
+            if len(existing_ids) >= limit:
+                raise ReminderLimitError(limit)
 
-        row = Reminder(
-            user_id=user_id,
-            guild_id=guild_id,
-            channel_id=channel_id,
-            destination=destination,
-            message=message,
-            due_at=due_at,
-        )
-        session.add(row)
-        await session.flush()
-        return row.to_dict()
+            row = Reminder(
+                user_id=user_id,
+                guild_id=guild_id,
+                channel_id=channel_id,
+                destination=destination,
+                message=message,
+                due_at=due_at,
+            )
+            session.add(row)
+            await session.flush()
+            result = row.to_dict()
+        # Session refermée (commit fait) AVANT de rendre le verrou : le
+        # formulaire suivant voit bien ce rappel dans son décompte.
+        return result
 
 
 # ============================================================

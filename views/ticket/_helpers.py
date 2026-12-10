@@ -137,3 +137,11 @@ def pick_ticket_category(
         return backup, True
 
     return None, False
+
+
+def code_text(text: str | None, *, empty: str = "Non précisée") -> str:
+    """Texte saisi par un membre, affiché entre `…` sans pouvoir en sortir :
+    accents graves neutralisés, une seule ligne (audit 2026-12 : une raison
+    contenant ` permettait de sortir du bloc et d'écrire des mentions)."""
+    clean = " ".join((text or "").replace("`", "ˋ").split())
+    return f"`{clean}`" if clean else f"*{empty}*"

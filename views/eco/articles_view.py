@@ -43,6 +43,7 @@ from utils.managers.eco_shop_manager import (
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import boost_label, item_effect, item_title, role_text, safe_text
 from views.eco.eco_style import eco_container
+from utils.role_safety import actor_role_problem
 
 log = logging.getLogger(__name__)
 
@@ -410,7 +411,7 @@ def _cb_add_item(guild, author_id, bot):
             role_warning = None
             if values.get("role"):
                 role = guild.get_role(values["role"][0])
-                role_warning = shop_role_problem(guild, role)
+                role_warning = shop_role_problem(guild, role) or actor_role_problem(inter.user, role)
                 if role_warning is None:
                     data["role_id"] = role.id
             try:
@@ -600,6 +601,9 @@ def _cb_edit_roles(guild, item_id, author_id, bot):
             if gives_role:
                 role = guild.get_role(values["role"][0]) if values.get("role") else None
                 problem = shop_role_problem(guild, role)
+                if problem is None and role is not None and role.id != current.get("role_id"):
+                    # Rôle plus haut que celui de l'admin : il pourrait se l'offrir (inv_admin, drop, achat).
+                    problem = actor_role_problem(inter.user, role)
                 if problem:
                     await _error(inter, problem)
                     return

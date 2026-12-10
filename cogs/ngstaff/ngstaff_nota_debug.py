@@ -15,6 +15,7 @@ import discord
 from discord import Interaction, app_commands
 
 from utils.container_universel import error_container
+from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
 from utils.managers.ng_nota_manager import (
@@ -56,6 +57,10 @@ async def _check_restricted(interaction: Interaction) -> bool:
 @app_commands.checks.cooldown(1, 10)
 @app_commands.command(name="nota_debug", description="🔍 [DEV] Affiche l'état du système de notations (debug)")
 async def ngstaff_nota_debug(interaction: Interaction) -> None:
+
+    # 🛡️ Vérification ban utilisateur (banni de GuideOn).
+    if not await verifier_ban_utilisateur(interaction):
+        return
 
     # 🌐 Vérification "Discord NG" (résout le serveur, sinon message + return).
     server = await require_ng_server(interaction)

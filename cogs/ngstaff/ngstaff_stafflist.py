@@ -28,6 +28,7 @@ import discord
 from discord import Interaction, app_commands
 
 from utils.container_universel import error_container, success_container
+from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
 from utils.managers.ng_rank_config_manager import load_rank_config
@@ -49,6 +50,10 @@ log = logging.getLogger(__name__)
 @app_commands.checks.cooldown(1, 10)
 @app_commands.command(name="stafflist", description="📋 [OP] Crée ou met à jour la liste du staff")
 async def ngstaff_stafflist(interaction: Interaction) -> None:
+
+    # 🛡️ Vérification ban utilisateur (banni de GuideOn).
+    if not await verifier_ban_utilisateur(interaction):
+        return
 
     # 🌐 Vérification "Discord NG".
     server = await require_ng_server(interaction)

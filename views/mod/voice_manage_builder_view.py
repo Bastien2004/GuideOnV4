@@ -39,6 +39,7 @@ from views._components.base_view import BaseLayoutView
 from views._components.channel_select import ChannelSelect
 from views._components.text_modal import TextModal
 from utils.system_colors import system_container
+from utils.mod_hierarchy import channel_access_problem
 
 log = logging.getLogger(__name__)
 
@@ -179,6 +180,10 @@ class VoiceManageBuilderView(BaseLayoutView):
                 view=error_container("Ce salon n'est pas un salon vocal valide."), ephemeral=True,
             )
             return
+        refus = channel_access_problem(interaction, channel)
+        if refus is not None:
+            await interaction.response.send_message(view=error_container(refus), ephemeral=True)
+            return
         self.source = channel
         # Nouveau salon source : on resynchronise sur l'état réel (gateway) plutôt
         # que de garder l'override d'un salon précédent.
@@ -191,6 +196,10 @@ class VoiceManageBuilderView(BaseLayoutView):
             await interaction.response.send_message(
                 view=error_container("Ce salon n'est pas un salon vocal valide."), ephemeral=True,
             )
+            return
+        refus = channel_access_problem(interaction, channel)
+        if refus is not None:
+            await interaction.response.send_message(view=error_container(refus), ephemeral=True)
             return
         self.destination = channel
         await self._refresh(interaction)

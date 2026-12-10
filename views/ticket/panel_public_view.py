@@ -4,8 +4,10 @@ views/ticket/panel_public_view.py — Vue publique persistante d'un panel.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
+from collections import defaultdict
 
 import discord
 from discord import MediaGalleryItem
@@ -33,6 +35,12 @@ log = logging.getLogger(__name__)
 OPEN_PREFIX = "ticket_open:"
 
 _open_cooldowns: dict[tuple[int, str, int], int] = {}
+
+# Une création de ticket à la fois par panel (audit 2026-12) : deux fenêtres
+# « Ouverture de ticket » envoyées ensemble passaient toutes les deux la
+# limite par membre (vérifiée seulement à l'ouverture de la fenêtre). Les
+# limites sont maintenant revérifiées SOUS ce verrou, juste avant de créer.
+_create_locks: dict[tuple[int, str], asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 # ============================================================
@@ -166,12 +174,37 @@ class CreateTicketModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
+        async with _create_locks[(interaction.guild.id, self.panel_id)]:
+            await self._create(interaction)
+
+    async def _create(self, interaction: discord.Interaction) -> None:
         guild, user = interaction.guild, interaction.user
         guild_id = guild.id
         panel = await tm.get_panel(guild_id, self.panel_id)
         if not panel:
             return await interaction.followup.send(
                 view=error_container("Panel introuvable."), ephemeral=True
+            )
+
+        # ── Limites revérifiées au moment de créer (cf. _create_locks) ──
+        max_user = MAX_TICKETS_USER_VIP if is_vip(user.id) else MAX_TICKETS_USER_DEFAULT
+        user_count = await tm.count_user_tickets_on_panel(guild_id, self.panel_id, user.id)
+        if user_count >= max_user:
+            return await interaction.followup.send(
+                view=error_container(
+                    f"Vous avez déjà **{user_count}** ticket(s) ouvert(s) sur ce panel.\n"
+                    f"-# Limite : {max_user} ticket(s) simultané(s)."
+                ),
+                ephemeral=True,
+            )
+        max_panel = MAX_TICKETS_PANEL_GOLD if is_gold(guild_id) else MAX_TICKETS_PANEL_DEFAULT
+        if panel.get("open_tickets_count", 0) >= max_panel:
+            return await interaction.followup.send(
+                view=error_container(
+                    f"Ce panel a atteint sa limite de **{max_panel}** tickets ouverts.\n"
+                    f"-# Merci de revenir plus tard."
+                ),
+                ephemeral=True,
             )
 
         # ── Vérif ban ticket (rôle Discord) ──
@@ -264,7 +297,11 @@ class CreateTicketModal(discord.ui.Modal):
             raison=self.raison.value,
             ping_role_id=ping_role_id,
         )
-        msg = await channel.send(view=welcome)
+        allowed = discord.AllowedMentions(
+            everyone=False, users=[user],
+            roles=[discord.Object(id=int(ping_role_id))] if ping_role_id else False,
+        )
+        msg = await channel.send(view=welcome, allowed_mentions=allowed)
         try:
             await msg.pin()
         except discord.HTTPException:

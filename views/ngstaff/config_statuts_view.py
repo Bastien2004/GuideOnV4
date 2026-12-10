@@ -34,6 +34,7 @@ from utils.managers.ng_statut_manager import (
 from utils.ng_server_display import get_server_display_name
 from views._components.role_select import RoleSelect
 from utils.system_colors import system_container
+from utils.role_safety import assignable_role_problem
 
 
 def _role(val: int | None) -> str:
@@ -244,6 +245,11 @@ class _StatutDetailView(LayoutView):
         self.add_item(c)
 
     async def _save_role(self, interaction: Interaction, role_ids: list[int]) -> None:
+        refus = assignable_role_problem(interaction.user, interaction.guild.get_role(role_ids[0]))
+        if refus is not None:
+            return await interaction.response.send_message(
+                view=error_container(refus), ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+            )
         d = await update_statut_def(self.server, self.statut_def["key"], role_id=role_ids[0])
         await interaction.response.edit_message(
             view=_StatutDetailView(self.guild_id, self.server, d, self.owner_id, dashboard=self.dashboard)

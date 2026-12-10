@@ -21,6 +21,7 @@ from utils.perm_admin import is_admin
 from views._components.base_view import BaseLayoutView
 from views.eco.shop_common import boost_label, item_title
 from views.eco.eco_style import eco_container
+from utils.role_safety import actor_role_problem
 
 log = logging.getLogger(__name__)
 
@@ -163,6 +164,12 @@ def _cb_add(guild: discord.Guild, target_id: int, author_id, select: Select):
         if item is None:
             await interaction.response.send_message(view=error_container("Cet article **n'existe plus**."), ephemeral=True)
             return
+        if item["type"] in ("role", "temp_role") and item.get("role_id"):
+            problem = actor_role_problem(interaction.user, guild.get_role(item["role_id"]))
+            if problem:
+                await interaction.response.send_message(view=error_container(problem), ephemeral=True,
+                                                        allowed_mentions=discord.AllowedMentions.none())
+                return
         try:
             purchase = await grant_item(guild.id, member.id, item_id, member_role_ids=[r.id for r in member.roles], source="admin")
         except EcoError as exc:

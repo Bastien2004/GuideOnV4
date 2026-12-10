@@ -30,6 +30,7 @@ from discord import Interaction, app_commands
 
 from utils.ng_rank_logic import RankValidationError, execute_grade_rank, execute_statut_rank
 from utils.container_universel import error_container, success_container, warning_container
+from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 from utils.db.models.staff_grades import GRADE_LABELS, GRADES_ORDER
 from utils.error_handler import handle_app_command_error
@@ -104,6 +105,10 @@ async def valeur_autocomplete(interaction: Interaction, current: str) -> list[ap
 @app_commands.choices(type=TYPE_CHOICES)
 @app_commands.autocomplete(valeur=valeur_autocomplete)
 async def ngstaff_rank(interaction: Interaction, membre: discord.Member, pseudo_jeu: str, type: app_commands.Choice[str], valeur: str, pseudo_jeu_builder: str | None = None) -> None:
+
+    # 🛡️ Vérification ban utilisateur (banni de GuideOn).
+    if not await verifier_ban_utilisateur(interaction):
+        return
 
     # 🌐 Vérification "Discord NG".
     server = await require_ng_server(interaction)

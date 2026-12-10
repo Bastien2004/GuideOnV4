@@ -20,6 +20,7 @@ import discord
 from discord import Interaction, app_commands
 
 from utils.container_universel import error_container, warning_container
+from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
 from utils.managers.ng_rank_config_manager import load_rank_config
@@ -73,6 +74,10 @@ async def role_autocomplete(interaction: Interaction, current: str) -> list[app_
 @app_commands.describe(membre="Membre Discord à derank", role="Ce qui est retiré (défaut : complet)")
 @app_commands.autocomplete(role=role_autocomplete)
 async def ngstaff_derank(interaction: Interaction, membre: discord.Member, role: str | None = None) -> None:
+
+    # 🛡️ Vérification ban utilisateur (banni de GuideOn).
+    if not await verifier_ban_utilisateur(interaction):
+        return
 
     # 🌐 Vérification "Discord NG" (résout le serveur, sinon message + return).
     server = await require_ng_server(interaction)

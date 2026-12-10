@@ -81,6 +81,13 @@ def safe_mentions(user_ids) -> discord.AllowedMentions:
 async def check_eligibility(member: discord.Member, giveaway: dict, guild: discord.Guild, *, blacklisted_ids: Optional[set[int]] = None) -> Optional[str]:
     """Vérifie si un membre peut participer au giveaway avec raison si inéligible."""
 
+    # Banni de GuideOn (/dev botban) : ni participation (bouton ou réaction),
+    # ni tirage au sort (audit 2026-12).
+    from utils.gestion_ban import est_banni
+    banned, _ = await est_banni(member.id)
+    if banned:
+        return "Tu es **banni** de l'utilisation de GuideOn."
+
     if blacklisted_ids is not None:
         if member.id in blacklisted_ids:
             return "Tu es **blacklist** du système de giveaway sur ce serveur."

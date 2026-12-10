@@ -15,6 +15,7 @@ import discord
 from discord.ui import File, LayoutView, Separator, TextDisplay
 
 from utils.container_universel import error_container, success_container
+from views.ticket._helpers import code_text
 from utils.managers import ticket_manager as tm
 from utils.ticket_limits import DELETE_DELAY_SECONDS, TRANSCRIPT_HISTORY_LIMIT
 from utils.system_colors import system_container
@@ -208,7 +209,7 @@ async def do_delete_ticket(interaction: discord.Interaction, channel: discord.Te
                 lc.add_item(TextDisplay(
                     f"**Utilisateur :** <@{ticket['creator_id']}>\n"
                     f"**Fermé par :** {interaction.user.mention}\n"
-                    f"**Raison :** `{ticket.get('raison', 'Inconnue')}`"
+                    f"**Raison :** {code_text(ticket.get('raison'), empty='Inconnue')}"
                 ))
                 lc.add_item(Separator())
                 lc.add_item(TextDisplay("-# 📥 Transcript (HTML)"))
@@ -222,6 +223,7 @@ async def do_delete_ticket(interaction: discord.Interaction, channel: discord.Te
                 try:
                     await tc.send(
                         view=log_view,
+                        allowed_mentions=discord.AllowedMentions.none(),
                         files=[
                             discord.File(fp=h_bytes, filename=h_name),
                             discord.File(fp=j_bytes, filename=j_name),

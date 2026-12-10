@@ -5,6 +5,7 @@ cogs/api/base.py — App FastAPI unifiée partagée par tous les modules.
 from __future__ import annotations
 
 import logging
+import secrets
 import discord
 
 from fastapi import FastAPI, Request, status, HTTPException
@@ -53,9 +54,24 @@ async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
 _bearer = HTTPBearer(auto_error=True)
 
 
+MIN_API_TOKEN_LENGTH = 32
+
+
 def require_token(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> None:
-    """Vérification du Token."""
-    if creds.scheme.lower() != "bearer" or creds.credentials != settings.api_token:
+    """Vérification du Token.
+
+    Fermé par défaut : sans API_TOKEN configuré (ou trop court), TOUTES les
+    requêtes sont refusées. Comparaison en temps constant.
+    """
+    expected = settings.api_token or ""
+    if len(expected) < MIN_API_TOKEN_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API désactivée : API_TOKEN n'est pas configuré.",
+        )
+    if creds.scheme.lower() != "bearer" or not secrets.compare_digest(
+        creds.credentials.encode(), expected.encode()
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token **invalide**.",

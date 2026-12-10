@@ -18,11 +18,23 @@ from discord import ButtonStyle
 from discord.ui import Button, Container, Section, Separator, TextDisplay
 
 from utils.managers.mod_sanction_manager import SANCTION_LABELS, SanctionType, purge_sanction
+from utils.perm_mod import check_mod_permission
 from views._components.paginated_view import PaginatedView
 from views.mod._revocation_common import RevocationConfirmView
 from utils.system_colors import system_container
 
 ICON_DELETE = "<:supprimer:1495444051623809075>"
+
+
+def purge_permission_key(sanction: dict) -> str:
+    """Permission mod nécessaire pour retirer cette sanction de l'historique."""
+    type_ = sanction["type"]
+    if sanction.get("active") and sanction.get("revoked_at") is None:
+        if type_ in (SanctionType.BAN.value, SanctionType.TEMPBAN.value, SanctionType.SOFTBAN.value):
+            return "mod_unban"
+        if type_ == SanctionType.MUTE.value:
+            return "mod_unmute"
+    return f"mod_{type_}"
 
 
 def _status_label(sanction: dict) -> str:
@@ -110,6 +122,12 @@ class HistoriqueView(PaginatedView):
             return self
 
         async def cb(interaction: discord.Interaction) -> None:
+            # « Historique » ne donne que le droit de LIRE (audit 2026-12).
+            # Retirer une entrée lève aussi un ban / mute en cours : il faut
+            # la permission correspondante (Unban / Unmute), sinon celle du
+            # type de sanction (Warn, Kick…) pour effacer une sanction passée.
+            if not await check_mod_permission(interaction, purge_permission_key(sanction)):
+                return
             confirm_view = RevocationConfirmView(
                 title=f"🗑️ Retirer la sanction #{sanction_id} ({type_label}) ?",
                 target_display=self.target_display,

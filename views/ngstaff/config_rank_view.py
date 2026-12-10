@@ -25,6 +25,8 @@ from utils.ng_server_display import get_server_display_name
 from views._components.channel_select import ChannelSelect
 from views._components.role_select import RoleSelect
 from utils.system_colors import system_container
+from utils.role_safety import assignable_role_problem
+from utils.container_universel import error_container
 
 # Refonte multi-serveurs phase 11 : ce fichier servait à l'origine à la fois
 # /alpha config_alpha (dashboard="alpha", toujours server="alpha") et
@@ -436,6 +438,13 @@ class _RolesView(LayoutView):
 
     def _make_save(self, field: str):
         async def _save(interaction: Interaction, role_ids: list[int]) -> None:
+            # Rôle donné automatiquement au rank (audit 2026-12) : il faut
+            # « Gérer les rôles », un rôle sous le sien, et jamais Administrateur.
+            refus = assignable_role_problem(interaction.user, interaction.guild.get_role(role_ids[0]))
+            if refus is not None:
+                return await interaction.response.send_message(
+                    view=error_container(refus), ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+                )
             self.cfg = await save_rank_config(self.server, **{field: role_ids[0]})
             await interaction.response.edit_message(
                 view=_RolesView(

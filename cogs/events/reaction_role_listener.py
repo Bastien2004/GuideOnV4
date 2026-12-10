@@ -68,6 +68,12 @@ class ReactionRoleListener(commands.Cog):
         guild, member, role = resolved
         if role in member.roles:
             return
+        # Garde-fou : si le rôle a reçu entre-temps des permissions sensibles
+        # (modération / administration), il n'est plus distribué en libre-service.
+        from utils.invite_rewards import dangerous_permissions
+        if dangerous_permissions(role):
+            self._safe_log(member.id, f"RR: '{role.name}' non donné (permissions sensibles) à {member.id}")
+            return
         try:
             await member.add_roles(role, reason="Rôle réaction")
             self._safe_log(member.id, f"RR: rôle '{role.name}' ajouté à {member} ({member.id})")

@@ -35,7 +35,10 @@ class Settings(BaseSettings):
     # API FastAPI
     api_host: str = "127.0.0.1"
     api_port: int = 8000
-    api_token: str = "QeUn6HmvEDaKL8f3fs0JEAED0IHEWf4dNv4JO4EM"
+    # AUCUNE valeur par défaut (audit 2026-12) : l'ancien jeton écrit ici était
+    # lisible par toute personne ayant accès au dépôt. Sans API_TOKEN dans
+    # l'environnement, l'API refuse toutes les requêtes (cf. cogs/api/base.py).
+    api_token: str = ""
 
     # NationsGlory
     ng_api_key: str = ""

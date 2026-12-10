@@ -94,6 +94,14 @@ class NGSTAFF_RoleReactListener(commands.Cog):
                     ephemeral=True,
                 )
             else:
+                # Garde-fou (audit 2026-12) : jamais un rôle de modération /
+                # administration en libre-service, même s'il a été configuré.
+                from utils.invite_rewards import dangerous_permissions
+                if dangerous_permissions(role):
+                    return await interaction.response.send_message(
+                        "⛔ Ce rôle donne des permissions sensibles : il ne peut pas être attribué ici.",
+                        ephemeral=True,
+                    )
                 await member.add_roles(role, reason="Rôle réaction NGSTAFF — ajout volontaire")
                 emoji_str = f"{entry['emoji']} " if entry.get("emoji") else ""
                 await interaction.response.send_message(

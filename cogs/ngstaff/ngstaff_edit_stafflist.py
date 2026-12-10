@@ -16,6 +16,7 @@ from __future__ import annotations
 import discord
 from discord import Interaction, app_commands
 
+from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 
 from utils.perm_check import has_grade_check
@@ -34,6 +35,10 @@ from views.ngstaff.edit_list_view import EditListView
 @app_commands.checks.cooldown(1, 5)
 @app_commands.command(name="edit_stafflist", description="📋 [OP] Gestion de la liste staff")
 async def ngstaff_edit_stafflist(interaction: Interaction) -> None:
+
+    # 🛡️ Vérification ban utilisateur (banni de GuideOn).
+    if not await verifier_ban_utilisateur(interaction):
+        return
 
     # 🌐 Vérification "Discord NG".
     server = await require_ng_server(interaction)

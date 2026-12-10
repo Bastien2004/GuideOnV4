@@ -863,9 +863,14 @@ def _shop_fail(exc: Exception) -> HTTPException:
     return _fail(422, str(exc).replace("**", "").replace("-# ", "").replace("➥ ", ""))
 
 
-def _shop_role(ctx: GuildCtx, role_id: int, label: str) -> int:
+def _shop_role(ctx: GuildCtx, role_id: int, label: str, *, check_actor: bool = True) -> int:
     """Rôle vendu : mêmes refus que sur Discord (everyone, géré, trop haut, permissions sensibles)."""
-    problem = shop_mgr.shop_role_problem(ctx.guild, ctx.guild.get_role(role_id))
+    role = ctx.guild.get_role(role_id)
+    problem = shop_mgr.shop_role_problem(ctx.guild, role)
+    if problem is None and check_actor:
+        # Comme sur Discord : on ne choisit pas un rôle plus haut que le sien.
+        from utils.role_safety import actor_role_problem
+        problem = actor_role_problem(ctx.member, role)
     if problem:
         raise _fail(422, f"{label} : {problem.replace('**', '').replace('-# ', '')}")
     return role_id
@@ -979,7 +984,7 @@ async def shop_item_update(item_id: int, payload: ShopItemUpdate, ctx: GuildCtx 
     if data.get("enabled") and existing["type"] in ("role", "temp_role"):
         role_id = data.get("role_id", existing.get("role_id"))
         if role_id:
-            _shop_role(ctx, role_id, "Rôle vendu")
+            _shop_role(ctx, role_id, "Rôle vendu", check_actor="role_id" in data)
 
     try:
         item = await shop_mgr.update_item(ctx.gid, item_id, **data)

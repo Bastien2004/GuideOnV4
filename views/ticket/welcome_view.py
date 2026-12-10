@@ -11,6 +11,7 @@ from utils.managers import ticket_manager as tm
 
 from views.ticket._helpers import is_staff
 from utils.system_colors import system_container
+from views.ticket._helpers import code_text
 
 ADD_PREFIX = "ticket_add:"
 CLOSE_PREFIX = "ticket_close:"
@@ -19,6 +20,7 @@ WAKE_PREFIX = "ticket_wake:"
 # ============================================================
 # 🛠️ Vue Welcome (persistante)
 # ============================================================
+
 
 class WelcomeView(LayoutView):
     def __init__(
@@ -42,7 +44,7 @@ class WelcomeView(LayoutView):
             c.add_item(Separator())
             c.add_item(TextDisplay(
                 f"👤 **Utilisateur :** {creator_mention}\n"
-                f"🧾 **Raison :** `{raison}`\n"
+                f"🧾 **Raison :** {code_text(raison)}\n"
                 f"*Votre ticket sera pris en charge le plus vite possible.*"
             ))
             c.add_item(Separator())

@@ -16,6 +16,7 @@ from __future__ import annotations
 import discord
 from discord import Interaction, app_commands
 
+from utils.botbancmd import verifier_ban_utilisateur
 from utils.control_admin import verifier_commande
 from utils.error_handler import handle_app_command_error
 from utils.ng_server_check import require_ng_server
@@ -32,6 +33,10 @@ from views.ngstaff.config_dashboard_view import NGStaffConfigDashboardView
 @app_commands.checks.cooldown(1, 5)
 @app_commands.command(name="config", description="⚙️ [OP] Dashboard configuration systèmes NG")
 async def ngstaff_config(interaction: Interaction) -> None:
+
+    # 🛡️ Vérification ban utilisateur (banni de GuideOn).
+    if not await verifier_ban_utilisateur(interaction):
+        return
 
     # 🌐 Vérification "Discord NG" (résout le serveur, sinon message + return).
     server = await require_ng_server(interaction)

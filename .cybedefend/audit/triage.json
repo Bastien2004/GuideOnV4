@@ -1,0 +1,84 @@
+{
+  "about": "The verdicts of the last triage of /cybedefend. The next run keeps each one while its file has not changed (assess.md).",
+  "at": "2026-12-10T06:37:12.603Z",
+  "code": {
+    "commit": "656d222da14518057b1fb14210f3269e9ba5de42",
+    "changed": {}
+  },
+  "verdicts": [
+    {
+      "finding": "Dockerfile:1|CKV_DOCKER_2",
+      "what": "Dockerfile:1, Ensure that HEALTHCHECK instructions have been added to container images",
+      "on": "code",
+      "file": "Dockerfile",
+      "verdict": "not_exploitable",
+      "reason": "A missing HEALTHCHECK is an operations concern, not something an attacker can use: docker-compose.yml already restarts the container (restart: always) and nothing reads a health status.",
+      "rank": 3
+    },
+    {
+      "finding": "Dockerfile:1|CKV_DOCKER_3",
+      "what": "Dockerfile:1, Ensure that a user for the container has been created",
+      "on": "code",
+      "file": "Dockerfile",
+      "verdict": "theoretical",
+      "reason": "Same issue as the missing USER line: the image creates no unprivileged user, so the bot and its dashboard API (port 8001 in docker-compose.yml) run as root in the container. Create a user in the Dockerfile and switch to it with USER before CMD; one fix closes both findings.",
+      "priority": "low",
+      "rank": 3
+    },
+    {
+      "finding": "Dockerfile:1|DS-0002",
+      "what": "Dockerfile:1, Image user should not be 'root'",
+      "on": "code",
+      "file": "Dockerfile",
+      "verdict": "theoretical",
+      "reason": "The Dockerfile has no USER line, so bot.py and the dashboard API it serves (published on port 8001 by docker-compose.yml) run as root inside the container, with the ./data volume mounted read-write. This is not a flaw by itself, but any code execution reached through the API would get root in the container. Add a non-root user (useradd + USER) after the pip install and give it ownership of /app/data.",
+      "priority": "low",
+      "rank": 3
+    },
+    {
+      "finding": "Dockerfile:1|DS-0026",
+      "what": "Dockerfile:1, No HEALTHCHECK defined",
+      "on": "code",
+      "file": "Dockerfile",
+      "verdict": "not_exploitable",
+      "reason": "A missing HEALTHCHECK only affects how the container's health is reported; no input reaches it and docker-compose.yml restarts the bot on exit (restart: always).",
+      "rank": 3
+    },
+    {
+      "finding": "Dockerfile:7|DS-0029",
+      "what": "Dockerfile:7, 'apt-get' missing '--no-install-recommends'",
+      "on": "code",
+      "file": "Dockerfile",
+      "verdict": "not_exploitable",
+      "reason": "Installing gcc without --no-install-recommends only makes the image larger; the extra packages come from the Debian mirror of the official python:3.12-slim base and receive no input from users.",
+      "rank": 3
+    },
+    {
+      "finding": "GuideOnAi/predict.py:73|python-torch-load-without-weights-only",
+      "what": "GuideOnAi/predict.py:73, Python torch load without weights only",
+      "on": "code",
+      "file": "GuideOnAi/predict.py",
+      "verdict": "not_exploitable",
+      "reason": "torch.load reads the model file committed in the repository (GuideOnAi/model.pth, written only by train.py). load() is called by cogs/api/guideonAi_api.py with no argument, so the path is fixed and no request or user can supply a file; a malicious pickle would need write access to the repository or the image.",
+      "rank": 3
+    },
+    {
+      "finding": "GuideOnAi/test.py:29|python-torch-load-without-weights-only",
+      "what": "GuideOnAi/test.py:29, Python torch load without weights only",
+      "on": "code",
+      "file": "GuideOnAi/test.py",
+      "verdict": "not_exploitable",
+      "reason": "Offline developer script that loads the hard-coded model.pth produced by train.py; it is not imported by the bot or the API and takes no outside input.",
+      "rank": 3
+    },
+    {
+      "finding": "GuideOnAi/train.py:203|python-torch-load-without-weights-only",
+      "what": "GuideOnAi/train.py:203, Python torch load without weights only",
+      "on": "code",
+      "file": "GuideOnAi/train.py",
+      "verdict": "not_exploitable",
+      "reason": "Offline training script that reloads the model.pth it has just saved itself (train.py:194-201); it is not imported by the bot or the API and takes no outside input.",
+      "rank": 3
+    }
+  ]
+}

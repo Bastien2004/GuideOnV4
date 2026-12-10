@@ -28,6 +28,7 @@ from utils.managers.reaction_role_manager import (
 
 from utils.settings import settings
 from utils.system_colors import system_container
+from utils.role_safety import actor_role_problem
 
 log = logging.getLogger(__name__)
 
@@ -408,15 +409,20 @@ async def _build_create(container, guild, guild_id, bot, data, is_gold_server, l
                 "Ce rôle est au-dessus ou au même niveau que mon rôle.\n"
                 "-# Placez mon rôle plus haut dans la hiérarchie."
             )
+        # Rôle en libre-service : pas de rôle de modération / administration.
+        from utils.invite_rewards import dangerous_permissions
+        dangerous = dangerous_permissions(role)
+        if dangerous:
+            return (
+                f"Ce rôle donne des permissions sensibles ({', '.join(dangerous)}) : "
+                "il ne peut pas être distribué par réaction."
+            )
+        # Administrateurs compris (audit 2026-12) : seul le propriétaire peut
+        # proposer un rôle de rang égal ou supérieur au sien.
         actor = role_inter.user
-        if (
-            isinstance(actor, discord.Member)
-            and actor.top_role.position <= role.position
-            and not actor.guild_permissions.administrator
-            and actor.id != guild.owner_id
-        ):
-            return "Vous ne pouvez pas attribuer un rôle plus haut que le vôtre."
-        return None
+        if not isinstance(actor, discord.Member):
+            actor = guild.get_member(actor.id)
+        return actor_role_problem(actor, role)
 
     def _make_emoji_modal(index: int) -> EmojiModal:
         """Construit le modal emoji."""

@@ -208,6 +208,13 @@ class DropClaimButton(DynamicItem[Button], template=r"eco:drop:(?P<id>[0-9]+)"):
         async def reply(view) -> None:
             await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
+        # Banni de GuideOn (/dev botban) : pas de récompense (audit 2026-12).
+        from utils.gestion_ban import est_banni
+        banned, _ = await est_banni(member.id)
+        if banned:
+            await reply(error_container("Tu es **banni** de l'utilisation de GuideOn."))
+            return
+
         drop = await drops.get_drop(self.drop_id)
         if drop is None or drop["guild_id"] != guild.id:
             await reply(error_container("Ce drop **n'existe plus**."))

@@ -187,6 +187,14 @@ async def remove_onu_ping(request: Request, guild_id: int, discord_id: int):
 def run_api_server() -> threading.Thread:
     """Démarre le serveur API unifiée."""
 
+    from cogs.api.base import MIN_API_TOKEN_LENGTH
+    if len(settings.api_token or "") < MIN_API_TOKEN_LENGTH:
+        log.error(
+            "[API] API_TOKEN absent ou trop court (< %d caractères) : toutes les requêtes "
+            "de l'API seront refusées. Définissez API_TOKEN dans l'environnement.",
+            MIN_API_TOKEN_LENGTH,
+        )
+
     def _serve() -> None:
         config = uvicorn.Config(
             app,

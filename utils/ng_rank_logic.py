@@ -103,6 +103,13 @@ async def apply_staff_roles(membre: discord.Member, cfg: dict, *, grade: str | N
 
     guild = membre.guild
     to_add = [r for rid in to_add_ids if (r := guild.get_role(rid)) is not None]
+    # Garde-fou (audit 2026-12) : jamais un rôle Administrateur, même s'il a
+    # été configuré avant les contrôles de /ngstaff config.
+    blocked = [r for r in to_add if r.permissions.administrator]
+    if blocked:
+        log.warning("[NGSTAFF RANK] Rôle(s) Administrateur non donné(s) à %s : %s",
+                    membre.id, ", ".join(str(r.id) for r in blocked))
+        to_add = [r for r in to_add if not r.permissions.administrator]
     to_remove = [r for rid in to_remove_ids if (r := guild.get_role(rid)) is not None]
 
     if to_add:

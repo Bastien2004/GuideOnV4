@@ -55,7 +55,7 @@ async def _article_autocomplete(interaction: discord.Interaction, current: str) 
 
 
 async def validate_drop(guild: discord.Guild, kind: str, amount: Optional[int], article: Optional[str],
-                        channel) -> tuple[Optional[str], Optional[dict]]:
+                        channel, *, actor=None) -> tuple[Optional[str], Optional[dict]]:
     """(erreur, article) — erreur None si le drop peut être lancé."""
     item = None
     if kind == "item":
@@ -68,6 +68,11 @@ async def validate_drop(guild: discord.Guild, kind: str, amount: Optional[int], 
             return "Choisis un **article** de la boutique dans la liste (option `article`).", None
         if item_problem(item):
             return "Cet article est **incomplet** : termine-le dans /eco articles.", None
+        if actor is not None and item["type"] in ("role", "temp_role") and item.get("role_id"):
+            from utils.role_safety import actor_role_problem
+            problem = actor_role_problem(actor, guild.get_role(item["role_id"]))
+            if problem:
+                return problem, None
     else:
         maximum = MAX_AMOUNT[kind]
         if amount is None or amount < 1 or amount > maximum:
@@ -125,7 +130,7 @@ async def launch_drop(
 
     guild = interaction.guild
     channel = salon or interaction.channel
-    error, item = await validate_drop(guild, kind, amount, article, channel)
+    error, item = await validate_drop(guild, kind, amount, article, channel, actor=interaction.user)
     if error:
         await interaction.followup.send(view=error_container(error), ephemeral=True)
         return

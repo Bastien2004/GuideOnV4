@@ -27,6 +27,8 @@ from views._components.text_modal import TextModal
 from views.ngstaff.role_react_view import build_role_react_view, is_valid_emoji, parse_emoji
 from utils.ng_server_display import get_server_display_name
 from utils.system_colors import system_container
+from utils.role_safety import assignable_role_problem
+from utils.container_universel import error_container
 
 log = logging.getLogger(__name__)
 
@@ -475,6 +477,16 @@ class _AddStep1View(LayoutView):
 
     async def _on_role_select(self, i: Interaction, role_ids: list[int]) -> None:
         role_id = role_ids[0]
+        # Rôle en libre-service : mêmes règles + aucune permission sensible.
+        from utils.invite_rewards import dangerous_permissions
+        role_obj = i.guild.get_role(role_id)
+        refus = assignable_role_problem(i.user, role_obj)
+        if refus is None and role_obj is not None and dangerous_permissions(role_obj):
+            refus = f"Ce rôle donne des permissions sensibles ({', '.join(dangerous_permissions(role_obj))})."
+        if refus is not None:
+            return await i.response.send_message(
+                view=error_container(refus), ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+            )
         role = i.guild.get_role(role_id)
         role_name = role.name if role else f"Rôle {role_id}"
 

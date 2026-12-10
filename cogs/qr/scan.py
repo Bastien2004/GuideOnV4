@@ -4,6 +4,8 @@ cogs/qr/scan.py — /qr scan : décode un QR code envoyé en pièce jointe.
 
 from __future__ import annotations
 
+import asyncio
+
 import logging
 
 import discord
@@ -15,7 +17,7 @@ from utils.control_admin import verifier_commande
 
 from utils.error_handler import handle_app_command_error
 from utils.container_universel import error_container
-from utils.qr_scanner import decode_qr_image
+from utils.qr_scanner import ImageTooLargeError, MAX_PIXELS, decode_qr_image_async
 from utils.managers.qr_manager import find_qr_by_content
 
 from views.qr.scan_view import build_qr_scan_view
@@ -72,8 +74,20 @@ async def qr_scan(interaction: discord.Interaction, image: discord.Attachment) -
     # 🧩 Décodage.
     try:
         image_bytes = await image.read()
-        contenu = decode_qr_image(image_bytes)
+        contenu = await decode_qr_image_async(image_bytes)
 
+    except ImageTooLargeError:
+        await interaction.followup.send(
+            view=error_container(f"Image trop **grande** ({MAX_PIXELS // 1_000_000} millions de pixels maximum)."),
+            ephemeral=True,
+        )
+        return
+    except asyncio.TimeoutError:
+        await interaction.followup.send(
+            view=error_container("L'image a mis trop de temps à être analysée : essaie avec une image plus simple."),
+            ephemeral=True,
+        )
+        return
     except Exception:
         log.exception("[QRC SCAN] Décodage QR échoué (user=%s)", interaction.user.id)
         await interaction.followup.send(view=error_container("Impossible de lire cette **image**."), ephemeral=True)
