@@ -90,6 +90,7 @@ _TU_TE_SOUVIENS = re.compile(
     r"|on s.est d[ée]j[aà] (?:parl|vu)|tu me connais|on a parl[ée] de quoi",
     re.IGNORECASE,
 )
+_SUITE = re.compile(r"^\s*(?:et|puis|ensuite|du coup|ok et|d'?accord et|mais)\b", re.IGNORECASE)
 _PAS_UN_PRENOM = {"pas", "comment", "quoi", "qui", "un", "une", "le", "la", "ton", "ta", "toi", "moi", "rien"}
 
 # ── État (chargé une seule fois) ─────────────────────────────────────────────
@@ -370,7 +371,8 @@ def _predict(phrase, session):
     # 2) suite vague (« et pour en créer un ? ») : on relit la phrase avec le mot du sujet en cours,
     #    puis, à défaut, on favorise les commandes de ce sujet
     contexte = False
-    if s and s["groupe"] and confiance < SEUIL_PROPOSE and s["groupe"] in MOT_DU_SUJET:
+    suite = bool(_SUITE.match(phrase))     # « et pour... », « du coup... » : on enchaîne sur le sujet
+    if s and s["groupe"] and (confiance < SEUIL_PROPOSE or suite) and s["groupe"] in MOT_DU_SUJET:
         p2 = _probs(f"{phrase} {MOT_DU_SUJET[s['groupe']]}")
         b = max(range(len(p2)), key=p2.__getitem__)
         if _groupe(_intents[b]) == s["groupe"] and p2[b] > confiance:
@@ -388,6 +390,9 @@ def _predict(phrase, session):
     if intent == "hors_sujet" and confiance >= SEUIL_INCERTAIN:
         return _hors_sujet(phrase, confiance, s, contexte)
     if n_utiles >= 2 and connus < MOTS_CONNUS_MIN and confiance < SEUIL_SUR and not contexte:
+        return _hors_sujet(phrase, confiance, s)
+    # la discussion (créateur, ce que tu sais faire...) ne doit pas capter une question pleine de mots inconnus
+    if intent in CONVERSATION and n_utiles >= 2 and connus <= 0.5 and not contexte:
         return _hors_sujet(phrase, confiance, s)
 
     # 4) la discussion (bonjour, merci, blague...) n'a pas besoin de confirmation

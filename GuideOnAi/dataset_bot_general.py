@@ -74,4 +74,20 @@ BOT_GENERAL = [
     ("c'est gratuit", "bot_prix"),
     ("guideon gratuit", "bot_prix"),
     ("est-ce que le bot est gratuit", "bot_prix"),
+
+    # ---- contrastes : l'ÉTAT du bot (dev_health) n'est pas sa présentation (info) ----
+    ("le bot est en ligne en ce moment", "dev_health"),
+    ("est-ce que le bot marche bien là", "dev_health"),
+    ("le bot a un problème actuellement", "dev_health"),
+    ("le bot est down", "dev_health"),
+    ("état de santé du bot", "dev_health"),
+
+    # ---- contrastes : ban avec une durée = tempban ; dégager quelqu'un du serveur = kick ----
+    ("ban le 3 jours", "mod_tempban"),
+    ("bannis ce membre pendant une semaine", "mod_tempban"),
+    ("ban temporaire de 24h", "mod_tempban"),
+    ("exclus le pour 2 heures du serveur", "mod_tempban"),
+    ("dégage ce membre du serveur", "mod_kick"),
+    ("vire le du discord", "mod_kick"),
+    ("fais le sortir du serveur", "mod_kick"),
 ]
