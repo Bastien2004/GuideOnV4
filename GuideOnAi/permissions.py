@@ -176,6 +176,7 @@ PERMISSIONS = {
     "yes_confirm":       {"type": "aucune", "detail": "Smalltalk — aucune commande associée", "verified": True},
     "no_deny":           {"type": "aucune", "detail": "Smalltalk — aucune commande associée", "verified": True},
     "are_you_there":     {"type": "aucune", "detail": "Smalltalk — aucune commande associée", "verified": True},
+    "hors_sujet":        {"type": "aucune", "detail": "Question hors du bot — aucune commande associée", "verified": True},
 
     "dev_avatar_bot": {"type": "interne", "detail": "commande dev", "verified": False},
     "dev_command_visibility": {"type": "interne", "detail": "commande dev", "verified": False},

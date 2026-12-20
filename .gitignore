@@ -38,3 +38,5 @@ backups/
 *.sql.gz
 *.dump
 *.egg-info/data/ng_json/ng_version.json
+# IA GuideOn : souvenirs des conversations (données personnelles, jamais dans git)
+data/guideonai_souvenirs.sqlite*

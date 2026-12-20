@@ -40,6 +40,6 @@ pdf417gen>=0.7
 opencv-python-headless>=4.9
 numpy>=1.26
 
-# Machine Learning
-torch>=2.7
+# IA GuideOn : le bot n'utilise que numpy (plus haut) + nltk.
+# torch sert seulement à entraîner sur ton PC : voir GuideOnAi/requirements-train.txt
 nltk>=3.9

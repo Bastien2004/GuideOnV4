@@ -167,6 +167,7 @@ RESPONSES = {
     "yes_confirm":        "Parfait, dis-m'en un peu plus sur ce que tu veux faire et je te guiderai vers la bonne commande.",
     "no_deny":            "Pas de souci, reformule ta demande et je vais essayer de mieux comprendre 🙂",
     "are_you_there":      "Oui, je suis là ! Dis-moi ce dont tu as besoin.",
+    "hors_sujet":         "Je suis l'assistant de GuideOn : je réponds seulement aux questions sur le bot (commandes, tickets, modération, giveaways...) et sur NationsGlory. Pour ça, je ne peux pas t'aider 🙂",
     # New response
     "dev_avatar_bot": "Commande `/dev avatar_bot`, réservée à l'équipe dev — Applique/retire l'avatar de bot personnalisé d'un serveur (add-on boutique).",
     "dev_command_visibility": "Commande `/dev command_visibility`, réservée à l'équipe dev — Diagnostique la visibilité d'une commande sur un serveur (permissions Discord).",
