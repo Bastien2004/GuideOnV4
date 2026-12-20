@@ -67,6 +67,9 @@ VARIANTES = {
         "D'accord ! Dis-le-moi autrement et je réessaie 🙂",
         "Ok, oublions ça. Qu'est-ce que tu cherches exactement ?",
     ],
+    "bot_avis": [
+        "Franchement ? Un seul bot, en français, gratuit, qui fait tickets, modération, giveaways, niveaux, économie et plus encore 😎 Et tout se règle aussi depuis https://guideonbot.fr",
+    ],
     "hors_sujet": [
         "Je suis spécialisé dans GuideOn et NationsGlory, donc là je passe mon tour 😅 Une question sur le bot ?",
         "Ça, ce n'est pas mon rayon ! Moi, je connais les commandes de GuideOn et le wiki NationsGlory 🤖",

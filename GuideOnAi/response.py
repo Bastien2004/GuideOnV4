@@ -129,7 +129,7 @@ RESPONSES = {
     "report":            "Utilise `/report` pour signaler un bug ou un problème avec le bot.",
     "id_command":        "Utilise `/id` pour rechercher un utilisateur par son identifiant Discord.",
     "user_command":      "Utilise `/user` pour voir le profil d'un membre.",
-    "info":              "Utilise `/info` pour en savoir plus sur GuideOn.",
+    "info":              "GuideOn est un bot Discord français tout-en-un : tickets, modération, giveaways, niveaux (exp), économie, anniversaires, rappels, invitations, messages de bienvenue, rôles automatiques et outils NationsGlory. Pose-moi une question du genre « comment créer un ticket ? » et je te donne la bonne commande ; `/info` affiche aussi la présentation du bot.",
     "timestamp_command": "Utilise `/timestamp` pour générer un timestamp Discord à partir d'une date.",
     "ping_command":      "Utilise `/ping` pour voir la latence actuelle du bot.",
 
@@ -167,6 +167,9 @@ RESPONSES = {
     "yes_confirm":        "Parfait, dis-m'en un peu plus sur ce que tu veux faire et je te guiderai vers la bonne commande.",
     "no_deny":            "Pas de souci, reformule ta demande et je vais essayer de mieux comprendre 🙂",
     "are_you_there":      "Oui, je suis là ! Dis-moi ce dont tu as besoin.",
+    "bot_avis":           "Je suis un peu de parti pris 😄 mais GuideOn regroupe dans un seul bot ce qui demande d'habitude plusieurs bots : tickets, modération, giveaways, niveaux, économie, anniversaires, rappels... Il est en français, gratuit, et se configure aussi depuis le site https://guideonbot.fr",
+    "bot_ajouter":        "Pour ajouter GuideOn à ton serveur, va sur https://guideonbot.fr/inviter et choisis ton serveur (il faut la permission « Gérer le serveur »). Ensuite, tu peux le configurer depuis le site.",
+    "bot_prix":           "GuideOn est gratuit ! Des options payantes existent pour aller plus loin : le VIP (pour un membre) et le Gold+ (pour un serveur), qui débloquent des bonus. Tous les détails sont sur https://guideonbot.fr",
     "hors_sujet":         "Je suis l'assistant de GuideOn : je réponds seulement aux questions sur le bot (commandes, tickets, modération, giveaways...) et sur NationsGlory. Pour ça, je ne peux pas t'aider 🙂",
     # New response
     "dev_avatar_bot": "Commande `/dev avatar_bot`, réservée à l'équipe dev — Applique/retire l'avatar de bot personnalisé d'un serveur (add-on boutique).",

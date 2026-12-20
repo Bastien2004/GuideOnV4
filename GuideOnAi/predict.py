@@ -74,6 +74,7 @@ CONVERSATION = {        # intentions de discussion : répondues directement dès
     "greeting", "how_are_you", "thanks", "goodbye", "who_are_you", "bot_creator", "what_can_you_do",
     "joke", "compliment_bot", "insult_bot", "bored", "smalltalk_weather", "smalltalk_time",
     "yes_confirm", "no_deny", "are_you_there", "hors_sujet",
+    "info", "bot_avis", "bot_ajouter", "bot_prix",   # questions générales sur le bot
 }
 _PRENOM = re.compile(
     r"\b(?:je m['’ ]?appel+e?s?|mon (?:pr[ée]nom|nom|pseudo) (?:c['’ ]?est|est)|moi c['’ ]?est|appel+e[- ]moi)\s+([^\W\d_][\w\-]{1,19})(?=\s*(?:[,.!?;]|$|et\b|:\)|😊|🙂))",

@@ -176,6 +176,9 @@ PERMISSIONS = {
     "yes_confirm":       {"type": "aucune", "detail": "Smalltalk — aucune commande associée", "verified": True},
     "no_deny":           {"type": "aucune", "detail": "Smalltalk — aucune commande associée", "verified": True},
     "are_you_there":     {"type": "aucune", "detail": "Smalltalk — aucune commande associée", "verified": True},
+    "bot_avis":          {"type": "aucune", "detail": "Question générale sur le bot", "verified": True},
+    "bot_ajouter":       {"type": "aucune", "detail": "Inviter le bot demande « Gérer le serveur » sur Discord", "verified": True},
+    "bot_prix":          {"type": "aucune", "detail": "Question générale sur le bot", "verified": True},
     "hors_sujet":        {"type": "aucune", "detail": "Question hors du bot — aucune commande associée", "verified": True},
 
     "dev_avatar_bot": {"type": "interne", "detail": "commande dev", "verified": False},
