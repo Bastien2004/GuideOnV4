@@ -5,7 +5,10 @@
 >   (≈ 43 Mo de RAM au lieu de ≈ 217 Mo). torch ne sert plus qu'à entraîner : `pip install -r requirements-train.txt`.
 >   Pense à commiter `model.npz` après chaque `python train.py`.
 > - **Hors-sujet** : intention `hors_sujet` (`dataset_hors_sujet.py`) + garde-fou « mots inconnus » :
->   l'IA refuse poliment ce qui ne concerne ni le bot ni NationsGlory.
+>   l'IA refuse poliment ce qui ne concerne ni le bot ni son site.
+> - **Plus rien sur NationsGlory** (`retraits.py`) : commandes /ng, /ngstaff, serveurs alpha/iris/delta et wiki retirés ;
+>   `train.py` filtre le dataset, `build_connaissances.py` les ignore, les questions du jeu partent en hors-sujet.
+>   Site : https://guideonbot.guideon.dev (intention `site_web` : « comment marche le site ? »).
 > - **Conversation** : plusieurs réponses par intention de discussion (`variantes.py`), jamais deux fois la même
 >   de suite ; « je m'appelle Léa » est retenu ; les suites vagues (« et pour en créer un ? ») sont relues avec
 >   le mot du sujet en cours.

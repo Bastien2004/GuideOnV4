@@ -140,37 +140,23 @@ TEST_CASES = [
     ("montre mes qr codes créés", "qr_list"),
 
     # ---- NG ----
-    ("dis m'en plus sur nationsglory", "ng_info"),
-    ("c'est quelle version en ce moment", "ng_version"),
-    ("transforme ces items en stacks", "ng_convert"),
-    ("montre la carte en temps réel", "ng_dynmaps"),
-    ("explique ce palier de r&d", "ng_rd"),
-    ("comment marchent les autels", "ng_autel"),
-    ("c'est quoi une onu ici", "ng_onu"),
-    ("affiche le skin de ce pseudo", "ng_skin"),
-    ("montre-moi les sanctions en cours", "ng_sanction"),
+    ("dis m'en plus sur nationsglory", "hors_sujet"),
+    ("comment marche le site internet", "site_web"),
+    ("on peut faire quoi sur le site web", "site_web"),
+    ("c'est quelle version en ce moment", "hors_sujet"),
+    ("transforme ces items en stacks", "hors_sujet"),
+    ("montre la carte en temps réel", "hors_sujet"),
+    ("explique ce palier de r&d", "hors_sujet"),
+    ("comment marchent les autels", "hors_sujet"),
+    ("c'est quoi une onu ici", "hors_sujet"),
+    ("affiche le skin de ce pseudo", "hors_sujet"),
+    ("montre-moi les sanctions en cours", "hors_sujet"),
 
-    # ---- NGSTAFF ----
-    ("augmente son grade dans le staff", "ngstaff_rank"),
-    ("fais-le redescendre en grade", "ngstaff_derank"),
-    ("ouvre le dashboard staff", "ngstaff_config"),
-    ("régénère la liste du staff", "ngstaff_stafflist"),
-    ("corrige une erreur dans la stafflist", "ngstaff_edit_stafflist"),
-    ("vérifie le système de notation du staff", "ngstaff_nota_debug"),
 
-    # ---- ALPHA ----
-    ("démarre l'event maintenant", "alpha_event_start"),
-    ("quelles sont les règles de cet event", "alpha_event_regle"),
-    ("montre tous les events prévus", "alpha_event_list"),
-    ("mets à jour l'index alpha", "alpha_index"),
-    ("comment on rejoint alpha", "alpha_nous_rejoindre"),
-    ("affiche les règles internes de l'équipe", "alpha_regle_interne"),
 
-    # ---- IRIS ----
-    ("montre les règles du serveur iris", "iris_reglement"),
 
     # ---- COMMANDES GÉNÉRALES ----
-    ("j'ai besoin d'aide, où est le wiki", "wiki"),
+    ("j'ai besoin d'aide, où est le wiki", "hors_sujet"),
     ("je veux signaler un problème", "report"),
     ("cherche ce membre avec son id discord", "id_command"),
     ("montre le profil de ce membre", "user_command"),

@@ -12,9 +12,29 @@ le modèle n'avait aucune intention pour ces questions et choisissait la command
 Après modification : python train.py
 """
 
-NEW_INTENTS_BOT = ["bot_avis", "bot_ajouter", "bot_prix"]
+NEW_INTENTS_BOT = ["bot_avis", "bot_ajouter", "bot_prix", "site_web"]
 
 BOT_GENERAL = [
+    # ---- site_web : le site internet de GuideOn ----
+    ("comment marche le site internet", "site_web"),
+    ("comment marche le site", "site_web"),
+    ("comment fonctionne le site", "site_web"),
+    ("à quoi sert le site", "site_web"),
+    ("c'est quoi le site de guideon", "site_web"),
+    ("il y a un site internet", "site_web"),
+    ("c'est quoi l'adresse du site", "site_web"),
+    ("le lien du site", "site_web"),
+    ("on peut faire quoi sur le site", "site_web"),
+    ("explique moi le site web", "site_web"),
+    ("comment utiliser le site", "site_web"),
+    ("le panel web c'est quoi", "site_web"),
+    ("comment configurer le bot depuis le site", "site_web"),
+    ("comment je me connecte au site", "site_web"),
+    ("le dashboard du site", "site_web"),
+    ("où est le panel de configuration en ligne", "site_web"),
+    ("le site sert à quoi exactement", "site_web"),
+    ("présente moi le site", "site_web"),
+
     # ---- info : présentation ----
     ("comment marche le bot", "info"),
     ("comment fonctionne guideon", "info"),
@@ -81,11 +101,18 @@ BOT_GENERAL = [
     ("le bot a un problème actuellement", "dev_health"),
     ("le bot est down", "dev_health"),
     ("état de santé du bot", "dev_health"),
+    ("le bot fonctionne correctement en ce moment", "dev_health"),
+    ("est-ce que le bot fonctionne là", "dev_health"),
+    ("le bot répond normalement ?", "dev_health"),
+    ("tout marche bien côté bot ?", "dev_health"),
 
     # ---- contrastes : ban avec une durée = tempban ; dégager quelqu'un du serveur = kick ----
     ("ban le 3 jours", "mod_tempban"),
     ("bannis ce membre pendant une semaine", "mod_tempban"),
     ("ban temporaire de 24h", "mod_tempban"),
+    ("bannis-le pour 2 jours", "mod_tempban"),
+    ("ban le pendant 48 heures", "mod_tempban"),
+    ("bannis ce membre pour 12h", "mod_tempban"),
     ("exclus le pour 2 heures du serveur", "mod_tempban"),
     ("dégage ce membre du serveur", "mod_kick"),
     ("vire le du discord", "mod_kick"),

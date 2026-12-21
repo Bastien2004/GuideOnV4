@@ -98,40 +98,8 @@ PERMISSIONS = {
     "qr_scan":     {"type": "aucune", "detail": "Publique (confirmé, aucun import de permission)", "verified": True},
     "qr_list":     {"type": "aucune", "detail": "Publique (confirmé, aucun import de permission)", "verified": True},
 
-    # ---- NG (public, confirmé par ton propre registre) ----
-    "ng_info":     {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_version":  {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_convert":  {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_dynmaps":  {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_rd":       {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_autel":    {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_onu":      {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_skin":     {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-    "ng_sanction": {"type": "aucune", "detail": "Publique (confirmé registre)", "verified": True},
-
-    # ---- NGSTAFF (grade interne, tag [OP]/[DEV] dans les descriptions) ----
-    "ngstaff_rank":            {"type": "interne", "detail": "has_grade_check('staff_{server}.op') — [OP]",       "verified": True},
-    "ngstaff_derank":          {"type": "interne", "detail": "has_grade_check('staff_{server}.op') — [OP]",       "verified": True},
-    "ngstaff_config":          {"type": "interne", "detail": "has_grade_check('staff_{server}.op') — [OP]",       "verified": True},
-    "ngstaff_stafflist":       {"type": "interne", "detail": "has_grade_check('staff_{server}.op') — [OP]",       "verified": True},
-    "ngstaff_edit_stafflist":  {"type": "interne", "detail": "has_grade_check('staff_{server}.op') — [OP]",       "verified": True},
-    "ngstaff_nota_debug":      {"type": "interne", "detail": "has_grade_check('equipe_guideon.dev') — [DEV]", "verified": True},
-
-    # ---- ALPHA (grade interne, tags [M+]/[OP]/[DEV] dans les descriptions) ----
-    "alpha_event_start":     {"type": "interne", "detail": "has_grade_check('staff_alpha.moderateur_plus') — [M+]",  "verified": True},
-    "alpha_event_regle":     {"type": "interne", "detail": "has_grade_check('staff_alpha.moderateur_plus') — [M+]",  "verified": True},
-    "alpha_event_list":      {"type": "interne", "detail": "has_grade_check('staff_alpha.moderateur_plus') — [M+]",  "verified": True},
-    "alpha_index":           {"type": "interne", "detail": "has_grade_check('staff_alpha.op') — [OP]",  "verified": True},
-    "alpha_nous_rejoindre":  {"type": "interne", "detail": "has_grade_check('staff_alpha.op') — [OP]",  "verified": True},
-    "alpha_regle_interne":   {"type": "interne", "detail": "has_grade_check('staff_alpha.op') — [OP]",  "verified": True},
-    "alpha_test":            {"type": "interne", "detail": "has_grade_check('equipe_guideon.dev') — [DEV]", "verified": True},
-
-    # ---- IRIS ----
-    "iris_reglement": {"type": "interne", "detail": "has_grade_check('staff_iris.op') — [OP]",  "verified": True},
-    "iris_test":       {"type": "interne", "detail": "has_grade_check('equipe_guideon.dev') — [DEV]", "verified": True},
-
     # ---- COMMANDES GÉNÉRALES ----
-    "wiki":              {"type": "aucune", "detail": "Publique (confirmé)", "verified": True},
+    "site_web":          {"type": "aucune", "detail": "Publique", "verified": True},
     "report":            {"type": "aucune", "detail": "Publique (confirmé)", "verified": True},
     "id_command":        {"type": "aucune", "detail": "Publique (confirmé)", "verified": True},
     "user_command":      {"type": "aucune", "detail": "Publique (confirmé)", "verified": True},
@@ -152,7 +120,6 @@ PERMISSIONS = {
     "dev_kick":            {"type": "interne", "detail": "Interne — DEV", "verified": True},
     "dev_join_serv":       {"type": "interne", "detail": "Interne — DEV", "verified": True},
     "dev_delete_message":  {"type": "interne", "detail": "Interne — DEV", "verified": True},
-    "dev_setngversion":    {"type": "interne", "detail": "Interne — DEV", "verified": True},
     "dev_gold":            {"type": "interne", "detail": "Interne — DEV", "verified": True},
     "dev_vip":             {"type": "interne", "detail": "Interne — DEV", "verified": True},
 

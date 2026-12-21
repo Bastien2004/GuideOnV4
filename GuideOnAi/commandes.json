@@ -7,7 +7,7 @@
   "options": {
    "user_id": "L’ID ou la mention de l’utilisateur"
   },
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "info": {
   "commande": "/info",
@@ -15,7 +15,7 @@
   "description": "Découvre GuideOn Bot",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "ping": {
   "commande": "/ping",
@@ -23,7 +23,7 @@
   "description": "Affiche la latence du bot",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "report": {
   "commande": "/report",
@@ -31,7 +31,7 @@
   "description": "Signale un bug ou un problème",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "timestamp": {
   "commande": "/timestamp",
@@ -39,7 +39,7 @@
   "description": "Convertit une date en timestamp Discord",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "user": {
   "commande": "/user",
@@ -49,15 +49,7 @@
   "options": {
    "membre": "Le membre dont afficher le profil"
   },
-  "aide": "https://guideonbot.fr/aide/utils"
- },
- "wiki": {
-  "commande": "/wiki",
-  "groupe": "commande",
-  "description": "Consulte le wiki de GuideOn Bot",
-  "niveau": null,
-  "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "config_auto_fil": {
   "commande": "/config auto_fil",
@@ -73,7 +65,7 @@
   "description": "Configure l'attribution automatique de rôles",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/autorole"
+  "aide": "https://guideonbot.guideon.dev/aide/autorole"
  },
  "config_bienvenue": {
   "commande": "/config bienvenue",
@@ -81,7 +73,7 @@
   "description": "Configure le système de bienvenue",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/bienvenue"
+  "aide": "https://guideonbot.guideon.dev/aide/bienvenue"
  },
  "config_join_to_create": {
   "commande": "/config join_to_create",
@@ -89,7 +81,7 @@
   "description": "Configure le système join to create",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/join_to_create"
+  "aide": "https://guideonbot.guideon.dev/aide/join_to_create"
  },
  "config_role_all": {
   "commande": "/config role_all",
@@ -105,7 +97,7 @@
   "description": "Configure le système de rôles réaction",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/role_reaction"
+  "aide": "https://guideonbot.guideon.dev/aide/role_reaction"
  },
  "ticket_add": {
   "commande": "/ticket add",
@@ -115,7 +107,7 @@
   "options": {
    "utilisateur": "Utilisateur à ajouter au ticket"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_ban": {
   "commande": "/ticket ban",
@@ -125,7 +117,7 @@
   "options": {
    "utilisateur": "Utilisateur à bannir des tickets"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_close": {
   "commande": "/ticket close",
@@ -133,7 +125,7 @@
   "description": "Fermer ce ticket",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_delete": {
   "commande": "/ticket delete",
@@ -141,7 +133,7 @@
   "description": "Supprimer définitivement ce ticket",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_panel_create": {
   "commande": "/ticket panel_create",
@@ -149,7 +141,7 @@
   "description": "Créer un nouveau panel de tickets",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_panel_delete": {
   "commande": "/ticket panel_delete",
@@ -159,7 +151,7 @@
   "options": {
    "lien_panel": "Lien du message panel (optionnel — laissez vide pour choisir dans une liste)"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_panel_edit": {
   "commande": "/ticket panel_edit",
@@ -169,7 +161,7 @@
   "options": {
    "lien_panel": "Lien du message panel (optionnel — laissez vide pour choisir dans une liste)"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_panel_list": {
   "commande": "/ticket panel_list",
@@ -177,7 +169,7 @@
   "description": "Lister les panels de tickets du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_remove": {
   "commande": "/ticket remove",
@@ -187,7 +179,7 @@
   "options": {
    "utilisateur": "Utilisateur à retirer du ticket"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_rename": {
   "commande": "/ticket rename",
@@ -197,7 +189,7 @@
   "options": {
    "nom": "Nouveau nom du ticket (100 caractères max)"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_unban": {
   "commande": "/ticket unban",
@@ -207,7 +199,7 @@
   "options": {
    "utilisateur": "Utilisateur à débannir des tickets"
   },
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "ticket_wakeup": {
   "commande": "/ticket wakeup",
@@ -215,7 +207,7 @@
   "description": "Relancer le créateur du ticket",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/ticket"
+  "aide": "https://guideonbot.guideon.dev/aide/ticket"
  },
  "birthday_add": {
   "commande": "/birthday add",
@@ -225,7 +217,7 @@
   "options": {
    "date": "Ta date d'anniversaire (JJ/MM ou JJ/MM/AAAA)"
   },
-  "aide": "https://guideonbot.fr/aide/birthday"
+  "aide": "https://guideonbot.guideon.dev/aide/birthday"
  },
  "birthday_config": {
   "commande": "/birthday config",
@@ -233,7 +225,7 @@
   "description": "Configure le système d'anniversaires",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/birthday"
+  "aide": "https://guideonbot.guideon.dev/aide/birthday"
  },
  "birthday_list": {
   "commande": "/birthday list",
@@ -241,7 +233,7 @@
   "description": "Affiche les anniversaires des 30 prochains jours",
   "niveau": "VIP",
   "options": {},
-  "aide": "https://guideonbot.fr/aide/birthday"
+  "aide": "https://guideonbot.guideon.dev/aide/birthday"
  },
  "birthday_next": {
   "commande": "/birthday next",
@@ -249,7 +241,7 @@
   "description": "Affiche le prochain anniversaire à venir",
   "niveau": "VIP",
   "options": {},
-  "aide": "https://guideonbot.fr/aide/birthday"
+  "aide": "https://guideonbot.guideon.dev/aide/birthday"
  },
  "dev_avatar_bot": {
   "commande": "/dev avatar_bot",
@@ -386,16 +378,6 @@
   },
   "aide": null
  },
- "dev_setngversion": {
-  "commande": "/dev setngversion",
-  "groupe": "dev",
-  "description": "Modifie la version actuelle de NationsGlory Bedrock",
-  "niveau": "DEV",
-  "options": {
-   "nouvelle_version": "La nouvelle version à afficher (ex : 1.21.50)"
-  },
-  "aide": null
- },
  "dev_stat_cmd": {
   "commande": "/dev stat_cmd",
   "groupe": "dev",
@@ -422,102 +404,13 @@
   },
   "aide": null
  },
- "ng_autel": {
-  "commande": "/ng autel",
-  "groupe": "ng",
-  "description": "Affiche les informations sur les autels NationsGlory",
-  "niveau": null,
-  "options": {
-   "version": "Choisis ta version du jeu"
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_convert": {
-  "commande": "/ng convert",
-  "groupe": "ng",
-  "description": "Convertis un nombre d'items en stacks, coffres ou double-coffres",
-  "niveau": null,
-  "options": {
-   "quantite": "Nombre d'items à convertir",
-   "type_conversion": "Type de conversion souhaité"
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_dynmaps": {
-  "commande": "/ng dynmaps",
-  "groupe": "ng",
-  "description": "Lien des dynmaps NationsGlory",
-  "niveau": null,
-  "options": {
-   "serveur": ""
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_info": {
-  "commande": "/ng info",
-  "groupe": "ng",
-  "description": "Informations NationsGlory",
-  "niveau": null,
-  "options": {},
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_version": {
-  "commande": "/ng version",
-  "groupe": "ng",
-  "description": "Afficher la version actuelle de NationsGlory Bedrock",
-  "niveau": null,
-  "options": {},
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_onu": {
-  "commande": "/ng onu",
-  "groupe": "ng",
-  "description": "Informations sur les ONUs NationsGlory",
-  "niveau": null,
-  "options": {
-   "serveur": ""
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_rd": {
-  "commande": "/ng rd",
-  "groupe": "ng",
-  "description": "Affiche les infos d'un palier de R&D",
-  "niveau": null,
-  "options": {
-   "version": "Version du serveur",
-   "branche": "Branche de recherche",
-   "palier": "Numéro du palier"
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_sanction": {
-  "commande": "/ng sanction",
-  "groupe": "ng",
-  "description": "Affiche le tableau des sanctions d'un serveur NationsGlory",
-  "niveau": null,
-  "options": {
-   "serveur": "Le serveur NationsGlory dont afficher le tableau"
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
- "ng_skin": {
-  "commande": "/ng skin",
-  "groupe": "ng",
-  "description": "Récupère le skin d'un joueur NationsGlory",
-  "niveau": null,
-  "options": {
-   "pseudo": "Pseudo EXACT du joueur dans NationsGlory"
-  },
-  "aide": "https://guideonbot.fr/aide/nationsglory"
- },
  "invite_classement": {
   "commande": "/invite classement",
   "groupe": "invite",
   "description": "Affiche le classement des invitations du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/invite"
+  "aide": "https://guideonbot.guideon.dev/aide/invite"
  },
  "invite_config": {
   "commande": "/invite config",
@@ -525,7 +418,7 @@
   "description": "Configure le système d'invitations",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/invite"
+  "aide": "https://guideonbot.guideon.dev/aide/invite"
  },
  "invite_gestion": {
   "commande": "/invite gestion",
@@ -535,7 +428,7 @@
   "options": {
    "membre": "Le membre dont tu veux gérer les compteurs"
   },
-  "aide": "https://guideonbot.fr/aide/invite"
+  "aide": "https://guideonbot.guideon.dev/aide/invite"
  },
  "invite_user": {
   "commande": "/invite user",
@@ -545,7 +438,7 @@
   "options": {
    "membre": "Le membre dont tu veux voir les invitations (toi par défaut)"
   },
-  "aide": "https://guideonbot.fr/aide/invite"
+  "aide": "https://guideonbot.guideon.dev/aide/invite"
  },
  "giveaway_blacklist": {
   "commande": "/giveaway blacklist",
@@ -553,7 +446,7 @@
   "description": "Gère la blacklist du système de giveaway",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/giveaway"
+  "aide": "https://guideonbot.guideon.dev/aide/giveaway"
  },
  "giveaway_create": {
   "commande": "/giveaway create",
@@ -561,7 +454,7 @@
   "description": "Crée un nouveau giveaway",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/giveaway"
+  "aide": "https://guideonbot.guideon.dev/aide/giveaway"
  },
  "giveaway_list": {
   "commande": "/giveaway list",
@@ -569,7 +462,7 @@
   "description": "Liste les giveaways du serveur (✨ Gold+)",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/giveaway"
+  "aide": "https://guideonbot.guideon.dev/aide/giveaway"
  },
  "giveaway_manage": {
   "commande": "/giveaway manage",
@@ -579,7 +472,7 @@
   "options": {
    "giveaway_id": "L'ID du giveaway à gérer"
   },
-  "aide": "https://guideonbot.fr/aide/giveaway"
+  "aide": "https://guideonbot.guideon.dev/aide/giveaway"
  },
  "mod_ban": {
   "commande": "/mod ban",
@@ -587,7 +480,7 @@
   "description": "Bannit un membre du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_clear": {
   "commande": "/mod clear",
@@ -595,7 +488,7 @@
   "description": "Supprime des messages en masse dans un salon",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_config": {
   "commande": "/mod config",
@@ -603,7 +496,7 @@
   "description": "Configure l'automod du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_historique": {
   "commande": "/mod historique",
@@ -613,7 +506,7 @@
   "options": {
    "utilisateur": "Le membre dont tu veux voir l'historique de sanctions"
   },
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_kick": {
   "commande": "/mod kick",
@@ -621,7 +514,7 @@
   "description": "Expulse un membre du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_lock": {
   "commande": "/mod lock",
@@ -629,7 +522,7 @@
   "description": "Verrouille un salon textuel",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_logs": {
   "commande": "/mod logs",
@@ -637,7 +530,7 @@
   "description": "Configure le système de logs du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_mute": {
   "commande": "/mod mute",
@@ -645,7 +538,7 @@
   "description": "Rend un membre muet temporairement",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_permissions": {
   "commande": "/mod permissions",
@@ -653,7 +546,7 @@
   "description": "Gère les permissions de modération",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_piege": {
   "commande": "/mod piege",
@@ -661,7 +554,7 @@
   "description": "Configure le salon piège (HoneyPot)",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_purge": {
   "commande": "/mod purge",
@@ -669,7 +562,7 @@
   "description": "Nettoie complétement un salon",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_rename": {
   "commande": "/mod rename",
@@ -677,7 +570,7 @@
   "description": "Modifie le pseudo d'un membre",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_softban": {
   "commande": "/mod softban",
@@ -685,7 +578,7 @@
   "description": "Bannit un membre et supprime ses derniers messages",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_tempban": {
   "commande": "/mod tempban",
@@ -693,7 +586,7 @@
   "description": "Bannit un membre pour une durée déterminée",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_unban": {
   "commande": "/mod unban",
@@ -701,7 +594,7 @@
   "description": "Révoque un bannissement",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_unlock": {
   "commande": "/mod unlock",
@@ -709,7 +602,7 @@
   "description": "Déverrouille un salon textuel",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_unmute": {
   "commande": "/mod unmute",
@@ -717,7 +610,7 @@
   "description": "enlève le mute d'un membre",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_vocal": {
   "commande": "/mod vocal",
@@ -725,7 +618,7 @@
   "description": "Gestion vocale de masse",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "mod_warn": {
   "commande": "/mod warn",
@@ -733,7 +626,7 @@
   "description": "Avertit un membre",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/automod"
+  "aide": "https://guideonbot.guideon.dev/aide/automod"
  },
  "exp_config": {
   "commande": "/exp config",
@@ -787,7 +680,7 @@
   "options": {
    "lien": "Le lien (ou texte) à encoder en QR code"
   },
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "qr_list": {
   "commande": "/qr list",
@@ -795,7 +688,7 @@
   "description": "Liste tes QR codes générés",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "qr_scan": {
   "commande": "/qr scan",
@@ -805,146 +698,7 @@
   "options": {
    "image": "L'image contenant le QR code à scanner"
   },
-  "aide": "https://guideonbot.fr/aide/utils"
- },
- "alpha_event_list": {
-  "commande": "/alpha event_list",
-  "groupe": "alpha",
-  "description": "Affiche la liste des events Alpha",
-  "niveau": "M+",
-  "options": {},
-  "aide": null
- },
- "alpha_event_regle": {
-  "commande": "/alpha event_regle",
-  "groupe": "alpha",
-  "description": "Envoie les règles des events Alpha",
-  "niveau": "M+",
-  "options": {},
-  "aide": null
- },
- "alpha_event_start": {
-  "commande": "/alpha event_start",
-  "groupe": "alpha",
-  "description": "Annonce le début d'un event Alpha",
-  "niveau": "M+",
-  "options": {
-   "event": "Nom de l'event à annoncer"
-  },
-  "aide": null
- },
- "alpha_index": {
-  "commande": "/alpha index",
-  "groupe": "alpha",
-  "description": "Envoie ou met à jour l'interface d'information (index) du serveur Alpha",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
- },
- "alpha_nous_rejoindre": {
-  "commande": "/alpha nous_rejoindre",
-  "groupe": "alpha",
-  "description": "Envoi ou met à jour le tutoriel pour rejoindre le serveur Alpha",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
- },
- "alpha_regle_interne": {
-  "commande": "/alpha regle_interne",
-  "groupe": "alpha",
-  "description": "Envoie ou mise à jour des règles internes du Alpha",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
- },
- "alpha_test": {
-  "commande": "/alpha test",
-  "groupe": "alpha",
-  "description": "Commande de test Alpha",
-  "niveau": "DEV",
-  "options": {},
-  "aide": null
- },
- "iris_reglement": {
-  "commande": "/iris reglement",
-  "groupe": "iris",
-  "description": "Envoie ou met à jour le règlement du serveur Iris",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
- },
- "iris_test": {
-  "commande": "/iris test",
-  "groupe": "iris",
-  "description": "Commande de test Iris",
-  "niveau": "DEV",
-  "options": {},
-  "aide": null
- },
- "delta_test": {
-  "commande": "/delta test",
-  "groupe": "delta",
-  "description": "Commande de test Delta",
-  "niveau": "DEV",
-  "options": {},
-  "aide": null
- },
- "ngstaff_config": {
-  "commande": "/ngstaff config",
-  "groupe": "ngstaff",
-  "description": "Dashboard configuration systèmes NG",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
- },
- "ngstaff_derank": {
-  "commande": "/ngstaff derank",
-  "groupe": "ngstaff",
-  "description": "Derank un membre du staff",
-  "niveau": "OP",
-  "options": {
-   "membre": "Membre Discord à derank",
-   "role": "Ce qui est retiré (défaut : complet)"
-  },
-  "aide": null
- },
- "ngstaff_edit_stafflist": {
-  "commande": "/ngstaff edit_stafflist",
-  "groupe": "ngstaff",
-  "description": "Gestion de la liste staff",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
- },
- "ngstaff_nota_debug": {
-  "commande": "/ngstaff nota_debug",
-  "groupe": "ngstaff",
-  "description": "Affiche l'état du système de notations (debug)",
-  "niveau": "DEV",
-  "options": {},
-  "aide": null
- },
- "ngstaff_rank": {
-  "commande": "/ngstaff rank",
-  "groupe": "ngstaff",
-  "description": "Rank-up un membre du staff",
-  "niveau": "OP",
-  "options": {
-   "membre": "utilisateur Discord",
-   "pseudo_jeu": "Pseudo IG exact",
-   "type": "Type de rank-up",
-   "valeur": "Grade ou statut à attribuer",
-   "pseudo_jeu_builder": "Pseudo IG du second compte (si le statut le nécessite)"
-  },
-  "aide": null
- },
- "ngstaff_stafflist": {
-  "commande": "/ngstaff stafflist",
-  "groupe": "ngstaff",
-  "description": "Crée ou met à jour la liste du staff",
-  "niveau": "OP",
-  "options": {},
-  "aide": null
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "medialink_config": {
   "commande": "/medialink config",
@@ -952,7 +706,7 @@
   "description": "Configure les annonces MEDIALINK du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/medialink"
+  "aide": "https://guideonbot.guideon.dev/aide/medialink"
  },
  "eco_articles": {
   "commande": "/eco articles",
@@ -960,7 +714,7 @@
   "description": "Gère les articles de la boutique",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_balance": {
   "commande": "/eco balance",
@@ -970,7 +724,7 @@
   "options": {
    "membre": "Le membre dont tu veux voir le solde (toi par défaut)"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_config": {
   "commande": "/eco config",
@@ -978,7 +732,7 @@
   "description": "Configure le système d'économie",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_config_shop": {
   "commande": "/eco config_shop",
@@ -986,7 +740,7 @@
   "description": "Customisation de la boutique",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_daily": {
   "commande": "/eco daily",
@@ -994,7 +748,7 @@
   "description": "Récompense quotidienne",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_drop_argent": {
   "commande": "/eco drop argent",
@@ -1004,7 +758,7 @@
   "options": {
    "montant": "Montant d'argent à gagner"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_drop_article": {
   "commande": "/eco drop article",
@@ -1014,7 +768,7 @@
   "options": {
    "article": "Article de la boutique à gagner"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_drop_invitations": {
   "commande": "/eco drop invitations",
@@ -1024,7 +778,7 @@
   "options": {
    "nombre": "Nombre d'invitations bonus à gagner"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_drop_exp": {
   "commande": "/eco drop exp",
@@ -1034,7 +788,7 @@
   "options": {
    "quantite": "Quantité d'EXP à gagner"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_gestion": {
   "commande": "/eco gestion",
@@ -1044,7 +798,7 @@
   "options": {
    "membre": "Le membre dont tu veux gérer le solde"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_inv_admin": {
   "commande": "/eco inv_admin",
@@ -1054,7 +808,7 @@
   "options": {
    "membre": "Le membre dont tu veux gérer l'inventaire"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_inventaire": {
   "commande": "/eco inventaire",
@@ -1062,7 +816,7 @@
   "description": "Affiche tes achats de la boutique",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_leaderboard": {
   "commande": "/eco leaderboard",
@@ -1070,7 +824,7 @@
   "description": "Affiche le classement d'argent du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_pay": {
   "commande": "/eco pay",
@@ -1082,7 +836,7 @@
    "montant": "Le montant à donner",
    "message": "Un petit mot joint au don (optionnel)"
   },
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_shop": {
   "commande": "/eco shop",
@@ -1090,7 +844,7 @@
   "description": "Ouvre la boutique du serveur",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "eco_top": {
   "commande": "/eco top",
@@ -1098,7 +852,7 @@
   "description": "Statistiques de l'économie du serveur (admin)",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/eco"
+  "aide": "https://guideonbot.guideon.dev/aide/eco"
  },
  "rappel_create": {
   "commande": "/rappel create",
@@ -1106,7 +860,7 @@
   "description": "Crée un rappel personnel",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "rappel_delete": {
   "commande": "/rappel delete",
@@ -1116,7 +870,7 @@
   "options": {
    "id": "L'identifiant du rappel (/rappel list)"
   },
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  },
  "rappel_list": {
   "commande": "/rappel list",
@@ -1124,6 +878,6 @@
   "description": "Liste tes rappels en attente",
   "niveau": null,
   "options": {},
-  "aide": "https://guideonbot.fr/aide/utils"
+  "aide": "https://guideonbot.guideon.dev/aide/utils"
  }
 }

@@ -1,5 +1,5 @@
 """
-search.py — Recherche dans le wiki NationsGlory (léger, sans torch, pour le VPS).
+search.py — Recherche BM25 légère (sans torch) : commandes du bot et aide du site.
 
 Charge wiki_index.json (produit par build_index.py) et classe les paragraphes avec BM25.
 Réutilise ton tokenize() : accents, abréviations Discord (stp, cmt...) et racinisation
@@ -183,7 +183,7 @@ def best_snippet(text, query_tokens, limit=MAX_SNIPPET):
     if not sentences:
         return text[:limit]
     # On évite les titres, en-têtes de page et lignes trop courtes : ce ne sont pas des explications.
-    good = [i for i, s in enumerate(sentences) if len(s) >= 40 and "| NationsGlory" not in s]
+    good = [i for i, s in enumerate(sentences) if len(s) >= 40]
     candidates = good or list(range(len(sentences)))
     scores = {i: len(qset & set(tokenize(sentences[i]))) for i in candidates}
     best = max(candidates, key=lambda i: (scores[i], len(sentences[i])))

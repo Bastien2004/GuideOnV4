@@ -1,7 +1,7 @@
 """
 cogs/api/api_chatbot.py — API Chatbot IA (avec mémoire de conversation).
 
-Toute la logique (modèle, seuils, recherche wiki, mémoire) est dans GuideOnAi/predict.py : l'API ne fait
+Toute la logique (modèle, seuils, aide du site, mémoire) est dans GuideOnAi/predict.py : l'API ne fait
 que l'appeler. Plus de code recopié à deux endroits.
 
 NOUVEAU : le champ optionnel `session_id` de la requête. Pour que le bot retienne la conversation, celui
@@ -40,7 +40,7 @@ class PredictResponse(BaseModel):
     permission_required: bool
     permission_type: str | None = None
     permission_detail: str | None = None
-    kind: str | None = None            # direct / confirmed / suggestion / wiki / unknown
+    kind: str | None = None            # direct / confirmed / suggestion / aide / hors_sujet / unknown
     used_context: bool = False         # le sujet de la conversation a servi à comprendre la phrase
     suggestions: list[str] = []        # boutons de réponse rapide (le site les affiche, un clic les envoie)
 

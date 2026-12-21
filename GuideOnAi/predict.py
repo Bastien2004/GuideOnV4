@@ -1,5 +1,5 @@
 """
-predict.py — Cerveau de GuideOnAi, complet et autonome (aucun autre fichier à ajouter à part search.py).
+predict.py — Cerveau de GuideOnAi (avec savoir.py, redaction.py, search.py, souvenirs.py).
 
 Utilisé de deux façons :
   - en terminal :  python predict.py
@@ -11,7 +11,8 @@ Ce que fait predict_message(phrase, session) :
      ça ? ») et que la réponse est « oui », il donne la réponse de X ;
   3. si le bot hésite (< 60 %) et qu'on parlait d'un sujet (tickets, modération...), les intentions de ce
      sujet sont favorisées : « comment configurer ce panel ? » après une question sur les tickets ;
-  4. sinon : réponse directe (≥ 85 %), proposition (60–85 %), page du wiki ou « je ne comprends pas » (< 60 %).
+  4. sinon : réponse directe (≥ 85 %), proposition (60–85 %), passage de l'aide du site ou « je ne comprends pas » (< 60 %).
+L'IA ne parle pas de NationsGlory (voir retraits.py).
 
 `session` = une clé quelconque par personne (id Discord, id de session du site). Sans clé : pas de mémoire.
 Le bot retient le SUJET et la dernière phrase en attente de confirmation, en mémoire vive, 10 minutes
@@ -30,26 +31,28 @@ try:                                   # importé par le bot : « from GuideOnAi
     from .vectorizer import vectorize
     from .response import RESPONSES
     from .permissions import PERMISSIONS
-    from .search import WikiSearch, format_hits, STOP_TOKENS
+    from .search import STOP_TOKENS
     from .variantes import VARIANTES, ENCHANTE
     from .souvenirs import Souvenirs, il_y_a
     from .savoir import Savoir
     from .redaction import rediger_commande, rediger_doute, nettoyer
+    from .retraits import retire
 except ImportError:                    # lancé comme script : « python predict.py »
     from tokenizer import tokenize
     from vectorizer import vectorize
     from response import RESPONSES
     from permissions import PERMISSIONS
-    from search import WikiSearch, format_hits, STOP_TOKENS
+    from search import STOP_TOKENS
     from variantes import VARIANTES, ENCHANTE
     from souvenirs import Souvenirs, il_y_a
     from savoir import Savoir
     from redaction import rediger_commande, rediger_doute, nettoyer
+    from retraits import retire
 
 HERE = Path(__file__).parent
 
 # ── Seuils de confiance ──────────────────────────────────────────────────────
-SEUIL_INCERTAIN = 0.4   # en dessous : le bot ne propose rien (sauf une page du wiki)
+SEUIL_INCERTAIN = 0.4   # en dessous : le bot ne propose rien (sauf un passage de l'aide du site)
 SEUIL_PROPOSE = 0.6     # entre les deux : "Je pense que tu veux X, c'est bien ça ?"
 SEUIL_SUR = 0.85        # au-dessus : le bot répond directement
 
@@ -59,15 +62,14 @@ MEMOIRE_MAX = 5000      # nombre maximum de conversations gardées en même temp
 POIDS_SUJET = 6.0       # poids donné aux commandes du sujet en cours quand le bot hésite
 GROUPES = {             # le sujet = le préfixe de l'intention (ticket_add -> "ticket")
     "ticket", "mod", "config", "giveaway", "birthday", "exp", "invite", "eco", "rappel",
-    "qr", "ng", "ngstaff", "alpha", "iris", "dev", "medialink",
+    "qr", "dev", "medialink",
 }
 
 # Mot ajouté à une phrase vague pour la relire dans le sujet en cours (« et pour en créer un ? » + « ticket »).
 MOT_DU_SUJET = {
     "ticket": "ticket", "mod": "modération", "giveaway": "giveaway", "birthday": "anniversaire",
     "exp": "niveau exp", "invite": "invitations", "eco": "économie argent", "rappel": "rappel",
-    "qr": "qr code", "ng": "nationsglory", "ngstaff": "staff", "config": "configuration",
-    "medialink": "medialink", "alpha": "alpha", "iris": "iris", "dev": "dev",
+    "qr": "qr code", "config": "configuration", "medialink": "medialink", "dev": "dev",
 }
 
 # ── Hors-sujet ───────────────────────────────────────────────────────────────
@@ -78,7 +80,7 @@ CONVERSATION = {        # intentions de discussion : répondues directement dès
     "greeting", "how_are_you", "thanks", "goodbye", "who_are_you", "bot_creator", "what_can_you_do",
     "joke", "compliment_bot", "insult_bot", "bored", "smalltalk_weather", "smalltalk_time",
     "yes_confirm", "no_deny", "are_you_there", "hors_sujet",
-    "info", "bot_avis", "bot_ajouter", "bot_prix",   # questions générales sur le bot
+    "info", "bot_avis", "bot_ajouter", "bot_prix", "site_web",   # questions générales sur le bot et le site
     "ia_nature", "ia_fonctionnement", "ia_chatgpt", "ia_memoire", "ia_sentiments", "ia_age", "ia_gouts",
     "quoi_de_neuf", "humeur_triste", "humeur_content", "excuse", "bonne_nuit",   # personnalité de l'IA
 }
@@ -117,7 +119,6 @@ _PAS_UN_PRENOM = {"pas", "comment", "quoi", "qui", "un", "une", "le", "la", "ton
 _W1 = _b1 = _W2 = _b2 = None
 _vocabulary = None      # {mot: index}
 _intents = []
-_wiki = None
 _sessions = {}
 _souvenirs = None
 _savoir = None
@@ -171,6 +172,14 @@ def _get_souvenirs():
     return _souvenirs
 
 
+def _lire_souvenirs(cle):
+    """Souvenirs de la personne, sans les anciens sujets retirés de l'IA (NationsGlory, wiki)."""
+    souv = _get_souvenirs().lire(cle)
+    if souv:
+        souv["sujets"] = [x for x in souv["sujets"] if not retire(x[0])]
+    return souv
+
+
 def _get_savoir():
     """Base de connaissances (commandes du bot + aide du site), chargée une seule fois."""
     global _savoir
@@ -183,17 +192,9 @@ def _exemples(n=3, sauf=()):
     return random.sample([e for e in EXEMPLES if e not in sauf], n)
 
 
-def _get_wiki():
-    """Recherche dans le wiki. Sans wiki_index.json elle est désactivée, sans erreur."""
-    global _wiki
-    if _wiki is None:
-        _wiki = WikiSearch()
-    return _wiki
-
-
 # ── Outils ───────────────────────────────────────────────────────────────────
 def _groupe(intent):
-    """'ticket_panel_create' -> 'ticket' ; 'wiki', 'greeting', 'how_are_you'... -> None (pas de sujet)."""
+    """'ticket_panel_create' -> 'ticket' ; 'greeting', 'how_are_you'... -> None (pas de sujet)."""
     if not intent or "_" not in intent:
         return None
     tete = intent.split("_", 1)[0]
@@ -212,7 +213,7 @@ def _session(cle):
                 del _sessions[k]
         s = {"groupe": None, "attente": None, "phrase_attente": None, "nom": None, "derniere": None, "t": now}
         # Mémoire durable : on reprend le prénom, le sujet et on note que la personne revient.
-        souv = _get_souvenirs().lire(cle)
+        souv = _lire_souvenirs(cle)
         if souv:
             s["nom"] = souv["nom"]
             s["retour"] = souv if now - (souv["derniere"] or now) > MEMOIRE_SECONDES else None
@@ -230,10 +231,8 @@ def oublier(cle):
 
 
 def _sujet_lisible(intent, de=False):
-    """'ticket_close' -> '`/ticket close`' (lu dans la réponse) ; 'wiki' -> 'le wiki NationsGlory'.
-    de=True : forme après « on parlait » (« de `/ticket close` », « du wiki NationsGlory »)."""
-    if intent == "wiki":
-        return "du wiki NationsGlory" if de else "le wiki NationsGlory"
+    """'ticket_close' -> '`/ticket close`' (lu dans la réponse).
+    de=True : forme après « on parlait » (« de `/ticket close` »)."""
     fiche = _get_savoir().commande(intent)
     m = re.search(r"`(/[^`]+)`", RESPONSES.get(intent, ""))
     texte = f"`{fiche['commande']}`" if fiche else (f"`{m.group(1)}`" if m else intent.replace("_", " "))
@@ -242,7 +241,7 @@ def _sujet_lisible(intent, de=False):
 
 def _rappel(cle, s):
     """Réponse à « tu te souviens de moi ? » / « de quoi on parlait ? »."""
-    souv = _get_souvenirs().lire(cle) if cle is not None else None
+    souv = _lire_souvenirs(cle) if cle is not None else None
     nom = (s or {}).get("nom")
     if not souv or not souv["sujets"]:
         if nom:
@@ -280,26 +279,8 @@ def _etiquette(intent):
 
 
 def _est_commande(intent):
-    return bool(intent) and intent not in CONVERSATION and intent != "wiki" and (
+    return bool(intent) and intent not in CONVERSATION and (
         _groupe(intent) is not None or _get_savoir().commande(intent) is not None)
-
-
-def wiki_answer(phrase, strict=True):
-    """
-    Message wiki prêt à envoyer si le wiki contient la réponse, sinon None.
-    strict=True : la page doit viser le TITRE de la question (ou la recouvrir presque entièrement) ;
-    sinon on accepte aussi une page qui recouvre bien une question d'au moins deux mots utiles.
-    Évite de détourner une vraie commande, ou une phrase vague, vers une page sans rapport.
-    """
-    hits = _get_wiki().search(phrase)
-    if not hits:
-        return None
-    top = hits[0]
-    if strict:
-        ok = top.get("in_title") or (top["coverage"] >= 0.9 and top["score"] >= 8 and top.get("n_terms", 2) >= 2)
-    else:
-        ok = top.get("in_title") or (top["coverage"] >= 0.75 and top.get("n_terms", 2) >= 2)
-    return format_hits(hits) if ok else None
 
 
 def _resultat(intent, reponse, confiance, kind, contexte=False, permission=False, suggestions=None):
@@ -313,7 +294,7 @@ def _resultat(intent, reponse, confiance, kind, contexte=False, permission=False
         "permission_required": requise,
         "permission_type": perm["type"] if requise else None,
         "permission_detail": perm["detail"] if requise else None,
-        "kind": kind,                  # direct / confirmed / suggestion / wiki / unknown
+        "kind": kind,                  # direct / confirmed / suggestion / aide / hors_sujet / unknown
         "used_context": contexte,      # le sujet de la conversation a servi à comprendre la phrase
     }
 
@@ -339,6 +320,7 @@ _SUGG_CONVERSATION = {
     "what_can_you_do": ["Comment créer un ticket ?", "C'est quoi /eco shop ?", "Le bot est gratuit ?"],
     "info": ["Comment ajouter le bot sur mon serveur ?", "Le bot est gratuit ?", "Que vaut le bot ?"],
     "bot_ajouter": ["Comment configurer la bienvenue ?", "Comment créer un ticket ?"],
+    "site_web": ["Comment ajouter le bot sur mon serveur ?", "Le bot est gratuit ?", "Comment configurer les tickets ?"],
     "bot_prix": ["C'est quoi le VIP ?", "Comment ajouter le bot sur mon serveur ?"],
     "ia_fonctionnement": ["Tu es ChatGPT ?", "Qu'est-ce que tu retiens de moi ?"],
     "ia_memoire": ["Tu te souviens de moi ?", "Comment tu fonctionnes ?"],
@@ -348,10 +330,6 @@ _SUGG_CONVERSATION = {
 
 
 def _direct(intent, confiance, phrase, kind="direct", contexte=False, s=None):
-    if intent == "wiki":
-        page = wiki_answer(phrase)
-        if page:
-            return _resultat("wiki", page, confiance, "wiki", contexte)
     if _est_commande(intent):
         deja = {(s or {}).get("derniere_cmd"), intent}     # ne pas reproposer ce dont on vient de parler
         texte, sugg, relance = rediger_commande(
@@ -379,10 +357,7 @@ def _bon_retour(s):
 
 
 def _hors_sujet(phrase, confiance, s, contexte=False):
-    """Question hors du bot : une page du wiki NationsGlory si elle colle, sinon un refus poli."""
-    page = wiki_answer(phrase, strict=True)
-    if page:
-        return _resultat("wiki", page, confiance, "wiki", contexte)
+    """Question hors du bot et du site : un refus poli, avec des idées de questions."""
     return _resultat("hors_sujet", _choisir("hors_sujet", s), confiance, "hors_sujet", contexte,
                      suggestions=_exemples())
 
@@ -429,7 +404,7 @@ def _reponse_aide(phrase, confiance, s, contexte, strict=True):
         g = sv.commandes[cmds[0]]["groupe"]
         if s is not None and g in GROUPES:
             s["groupe"] = g
-    return _resultat("aide", texte, confiance, "wiki", contexte,
+    return _resultat("aide", texte, confiance, "aide", contexte,
                      suggestions=[f"À quoi sert {sv.commandes[k]['commande']} ?" for k in cmds])
 
 
@@ -458,7 +433,7 @@ def predict_message(phrase, session=None):
     r = _predict(phrase, session)
     if session is not None and session in _sessions:
         # mémoire durable : on retient les sujets « commande » répondus (pas la politesse, pas les hésitations)
-        retenu = r["intent"] if r["kind"] in ("direct", "confirmed", "wiki") and (_est_commande(r["intent"]) or r["intent"] == "wiki") else None
+        retenu = r["intent"] if r["kind"] in ("direct", "confirmed") and _est_commande(r["intent"]) else None
         _get_souvenirs().noter(session, intent=retenu, nom=_sessions[session].get("nom"))
     return r
 
@@ -514,6 +489,9 @@ def _predict(phrase, session):
     n_utiles, connus = _part_mots_connus(phrase)
     if n_utiles and connus == 0 and _CHARABIA.search(phrase):     # « kjhsdf qsdkj » : ni sujet, ni hors-sujet
         return _resultat("unknown", random.choice(INCOMPRIS), confiance, "unknown", suggestions=_exemples())
+    # la phrase nomme elle-même un autre sujet (« et les tickets ? » alors qu'on parlait giveaways) : il l'emporte
+    if s and s["groupe"] and _sujets_nommes(phrase) - {s["groupe"]}:
+        s["groupe"] = None
     suite = bool(_SUITE.match(phrase))     # « et pour... », « du coup... » : on enchaîne sur le sujet
     if s and s["groupe"] and connus > 0 and (confiance < SEUIL_PROPOSE or suite) and s["groupe"] in MOT_DU_SUJET:
         p2 = _probs(f"{phrase} {MOT_DU_SUJET[s['groupe']]}")
@@ -545,30 +523,33 @@ def _predict(phrase, session):
 
     # 5) seuils habituels
     if confiance < SEUIL_PROPOSE:
-        # Le classifieur n'est pas sûr : c'est peut-être une question sur le jeu (craft, machine, missile...)
-        #  - confiance très basse : une page du wiki qui recouvre bien la question suffit
-        #  - confiance moyenne : le classifieur a peut-être raison, la page doit viser le titre
-        r = _reponse_aide(phrase, confiance, s, contexte)      # le guide du site d'abord (titre qui colle)
+        # Le classifieur n'est pas sûr : une fiche de l'aide du site dont le titre colle à la question
+        r = _reponse_aide(phrase, confiance, s, contexte)
         if r:
             return r
-        page = wiki_answer(phrase, strict=(confiance >= SEUIL_INCERTAIN or contexte))
-        if page:
-            return _resultat("wiki", page, confiance, "wiki", contexte)
         if confiance >= SEUIL_INCERTAIN and not intent.startswith("dev_"):   # pas de commande d'équipe au hasard
             return _proposer(s, intent, confiance, phrase, contexte, autres=_suivantes(probs, intent, confiance))
         return _incompris(phrase, confiance, s, contexte)
 
     if confiance < SEUIL_SUR:
-        if intent == "wiki":
-            page = wiki_answer(phrase)
-            if page:
-                return _resultat("wiki", page, confiance, "wiki", contexte)
         if intent.startswith("dev_"):
             return _incompris(phrase, confiance, s, contexte)
         return _proposer(s, intent, confiance, phrase, contexte, autres=_suivantes(probs, intent, confiance))
 
     _retenir(s, intent)
     return _direct(intent, confiance, phrase, contexte=contexte, s=s)
+
+
+_MOTS_SUJET = None
+
+
+def _sujets_nommes(phrase):
+    """Sujets (ticket, giveaway, eco...) dont le mot apparaît dans la phrase."""
+    global _MOTS_SUJET
+    if _MOTS_SUJET is None:
+        _MOTS_SUJET = {g: set(tokenize(m)) - STOP_TOKENS for g, m in MOT_DU_SUJET.items() if g != "dev"}
+    mots = set(tokenize(phrase))
+    return {g for g, m in _MOTS_SUJET.items() if m & mots}
 
 
 def _suivantes(probs, intent, confiance):

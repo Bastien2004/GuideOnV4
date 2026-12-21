@@ -1,5 +1,5 @@
 """
-dataset_hors_sujet.py — Intention « hors_sujet » : tout ce qui ne concerne ni le bot GuideOn ni NationsGlory.
+dataset_hors_sujet.py — Intention « hors_sujet » : tout ce qui ne concerne ni le bot GuideOn ni son site (NationsGlory compris).
 
 Pourquoi : un classificateur range TOUJOURS une phrase dans une intention connue. Sans intention
 « hors sujet », « fais-moi une recette de crêpes » partait en `joke` à 96 % de confiance.

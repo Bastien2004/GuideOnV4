@@ -92,44 +92,11 @@ RESPONSES = {
     "qr_scan":     "Utilise `/qr scan` pour décoder un QR code.",
     "qr_list":     "Utilise `/qr list` pour voir tes QR codes générés.",
 
-    # ---- NG (NationsGlory, public) ----
-    "ng_info":     "Utilise `/ng info` pour obtenir des informations sur NationsGlory.",
-    "ng_version":  "Utilise `/ng version` pour connaître la version actuelle de NationsGlory Bedrock.",
-    "ng_convert":  "Utilise `/ng convert` pour convertir des quantités d'items en coffres/stacks.",
-    "ng_dynmaps":  "Utilise `/ng dynmaps` pour accéder à la carte dynamique du serveur.",
-    "ng_rd":       "Utilise `/ng rd` pour obtenir des informations sur les paliers de recherche & développement.",
-    "ng_autel":    "Utilise `/ng autel` pour obtenir des informations sur les autels.",
-    "ng_onu":      "Utilise `/ng onu` pour obtenir des informations sur les ONU.",
-    "ng_skin":     "Utilise `/ng skin` pour voir le skin d'un joueur.",
-    "ng_sanction": "Utilise `/ng sanction` pour consulter le tableau des sanctions NationsGlory.",
-
-    # ---- NGSTAFF ----
-    "ngstaff_rank":            "Utilise `/ngstaff rank` pour promouvoir un membre du staff (réservé OP).",
-    "ngstaff_derank":          "Utilise `/ngstaff derank` pour rétrograder un membre du staff (réservé OP).",
-    "ngstaff_config":          "Utilise `/ngstaff config` pour configurer le système staff (réservé OP).",
-    "ngstaff_stafflist":       "Utilise `/ngstaff stafflist` pour générer la liste du staff (réservé OP).",
-    "ngstaff_edit_stafflist":  "Utilise `/ngstaff edit_stafflist` pour modifier la liste du staff (réservé OP).",
-    "ngstaff_nota_debug":      "Utilise `/ngstaff nota_debug` pour diagnostiquer le système de notations (réservé dev).",
-
-    # ---- ALPHA ----
-    "alpha_event_start":     "Utilise `/alpha event_start` pour lancer un event (réservé Modérateur+).",
-    "alpha_event_regle":     "Utilise `/alpha event_regle` pour afficher le règlement des events (réservé Modérateur+).",
-    "alpha_event_list":      "Utilise `/alpha event_list` pour lister les events en cours (réservé Modérateur+).",
-    "alpha_index":           "Utilise `/alpha index` pour gérer l'index du serveur Alpha (réservé OP).",
-    "alpha_nous_rejoindre":  "Utilise `/alpha nous_rejoindre` pour afficher le tutoriel pour rejoindre Alpha (réservé OP).",
-    "alpha_regle_interne":   "Utilise `/alpha regle_interne` pour afficher les règles internes de l'équipe (réservé OP).",
-    "alpha_test":            "Commande de test Alpha, réservée à l'équipe dev.",
-
-    # ---- IRIS ----
-    "iris_reglement": "Utilise `/iris reglement` pour gérer le règlement du serveur Iris (réservé OP).",
-    "iris_test":       "Commande de test Iris, réservée à l'équipe dev.",
-
     # ---- COMMANDES GÉNÉRALES (publiques) ----
-    "wiki":              "Utilise `/wiki` pour accéder à la documentation.",
     "report":            "Utilise `/report` pour signaler un bug ou un problème avec le bot.",
     "id_command":        "Utilise `/id` pour rechercher un utilisateur par son identifiant Discord.",
     "user_command":      "Utilise `/user` pour voir le profil d'un membre.",
-    "info":              "GuideOn est un bot Discord français tout-en-un : tickets, modération, giveaways, niveaux (exp), économie, anniversaires, rappels, invitations, messages de bienvenue, rôles automatiques et outils NationsGlory. Pose-moi une question du genre « comment créer un ticket ? » et je te donne la bonne commande ; `/info` affiche aussi la présentation du bot.",
+    "info":              "GuideOn est un bot Discord français tout-en-un : tickets, modération, giveaways, niveaux (exp), économie, anniversaires, rappels, invitations, messages de bienvenue, rôles automatiques et bien plus, le tout réglable depuis le site https://guideonbot.guideon.dev. Pose-moi une question du genre « comment créer un ticket ? » et je te donne la bonne commande ; `/info` affiche aussi la présentation du bot.",
     "timestamp_command": "Utilise `/timestamp` pour générer un timestamp Discord à partir d'une date.",
     "ping_command":      "Utilise `/ping` pour voir la latence actuelle du bot.",
 
@@ -146,7 +113,6 @@ RESPONSES = {
     "dev_kick":            "Commande `/dev kick`, réservée à l'équipe dev — fait quitter le bot d'un serveur.",
     "dev_join_serv":       "Commande `/dev join_serv`, réservée à l'équipe dev — génère une invitation vers un serveur.",
     "dev_delete_message":  "Commande `/dev delete_message`, réservée à l'équipe dev — supprime un message du bot.",
-    "dev_setngversion":    "Commande `/dev setngversion`, réservée à l'équipe dev — change la version NG Bedrock affichée.",
     "dev_gold":            "Commande `/dev gold`, réservée à l'équipe dev — active/désactive le statut Gold+ d'un serveur.",
     "dev_vip":             "Commande `/dev vip`, réservée à l'équipe dev — attribue/retire le statut VIP à un membre.",
 
@@ -167,9 +133,9 @@ RESPONSES = {
     "yes_confirm":        "Parfait, dis-m'en un peu plus sur ce que tu veux faire et je te guiderai vers la bonne commande.",
     "no_deny":            "Pas de souci, reformule ta demande et je vais essayer de mieux comprendre 🙂",
     "are_you_there":      "Oui, je suis là ! Dis-moi ce dont tu as besoin.",
-    "bot_avis":           "Je suis un peu de parti pris 😄 mais GuideOn regroupe dans un seul bot ce qui demande d'habitude plusieurs bots : tickets, modération, giveaways, niveaux, économie, anniversaires, rappels... Il est en français, gratuit, et se configure aussi depuis le site https://guideonbot.fr",
-    "bot_ajouter":        "Pour ajouter GuideOn à ton serveur, va sur https://guideonbot.fr/inviter et choisis ton serveur (il faut la permission « Gérer le serveur »). Ensuite, tu peux le configurer depuis le site.",
-    "bot_prix":           "GuideOn est gratuit ! Des options payantes existent pour aller plus loin : le VIP (pour un membre) et le Gold+ (pour un serveur), qui débloquent des bonus. Tous les détails sont sur https://guideonbot.fr",
+    "bot_avis":           "Je suis un peu de parti pris 😄 mais GuideOn regroupe dans un seul bot ce qui demande d'habitude plusieurs bots : tickets, modération, giveaways, niveaux, économie, anniversaires, rappels... Il est en français, gratuit, et se configure aussi depuis le site https://guideonbot.guideon.dev",
+    "bot_ajouter":        "Pour ajouter GuideOn à ton serveur, va sur https://guideonbot.guideon.dev/inviter et choisis ton serveur (il faut la permission « Gérer le serveur »). Ensuite, tu peux le configurer depuis le site.",
+    "bot_prix":           "GuideOn est gratuit ! Des options payantes existent pour aller plus loin : le VIP (pour un membre) et le Gold+ (pour un serveur), qui débloquent des bonus. Tous les détails sont sur https://guideonbot.guideon.dev",
     "ia_nature": "Je suis une IA, pas un humain 🤖 Je suis l'assistant de GuideOn : je connais toutes les commandes du bot et l'aide du site.",
     "ia_fonctionnement": "Je suis une petite IA maison : un réseau de neurones entraîné sur environ 2 000 phrases devine ce que tu veux dire, puis je rédige ma réponse à partir de ce que je sais vraiment du bot ({n_commandes} commandes lues dans son code) et du site ({n_fiches} fiches d'aide). Je tourne sur le serveur de GuideOn avec moins de 50 Mo de mémoire 🧠",
     "ia_chatgpt": 'Non, je ne suis pas ChatGPT ! Je suis une IA faite maison pour GuideOn : plus petite, gratuite, et spécialisée dans le bot. Aucune de tes questions ne part chez OpenAI ou ailleurs.',
@@ -183,7 +149,8 @@ RESPONSES = {
     "excuse": 'Pas de souci, ça arrive à tout le monde 🙂',
     "bonne_nuit": 'Bonne nuit ! 🌙 Je reste là si tu as besoin demain.',
     "config_auto_fil": "Utilise `/config auto_fil` pour créer automatiquement un fil de discussion sur les messages d'un salon (administrateur).",
-    "hors_sujet":         "Je suis l'assistant de GuideOn : je réponds seulement aux questions sur le bot (commandes, tickets, modération, giveaways...) et sur NationsGlory. Pour ça, je ne peux pas t'aider 🙂",
+    "site_web":           "Le site, c'est https://guideonbot.guideon.dev 🌐 Tu te connectes avec Discord, puis le **bot-panel** te laisse régler GuideOn sur ton serveur sans taper de commande (tickets, automod, bienvenue, niveaux...). Tu y trouves aussi l'aide de chaque module, la boutique VIP / Gold+, des mini-jeux et les avis.",
+    "hors_sujet":         "Je suis l'assistant de GuideOn : je réponds seulement aux questions sur le bot (commandes, tickets, modération, giveaways...) et sur son site. Pour ça, je ne peux pas t'aider 🙂",
     # New response
     "dev_avatar_bot": "Commande `/dev avatar_bot`, réservée à l'équipe dev — Applique/retire l'avatar de bot personnalisé d'un serveur (add-on boutique).",
     "dev_command_visibility": "Commande `/dev command_visibility`, réservée à l'équipe dev — Diagnostique la visibilité d'une commande sur un serveur (permissions Discord).",

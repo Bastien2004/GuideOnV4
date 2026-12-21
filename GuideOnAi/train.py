@@ -2,6 +2,9 @@ from tokenizer import *
 from model import *
 from vectorizer import *
 from dataset import *
+from retraits import filtrer
+
+INTENTS, DATASET = filtrer(INTENTS, DATASET)   # rien sur NationsGlory
 
 import random
 from collections import defaultdict

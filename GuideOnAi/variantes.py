@@ -37,12 +37,12 @@ VARIANTES = {
         "Ciao ! Reviens quand tu veux.",
     ],
     "who_are_you": [
-        "Moi c'est GuideOn 🤖 : je connais toutes les commandes du bot et le wiki NationsGlory.",
+        "Moi c'est GuideOn 🤖 : je connais toutes les commandes du bot et tout son site.",
         "Je suis l'IA de GuideOn. Pose-moi une question sur le bot et je te donne la bonne commande !",
     ],
     "what_can_you_do": [
-        "Je connais les {n_commandes} commandes de GuideOn, l'aide du site et le wiki NationsGlory. Demande-moi « comment créer un ticket ? », « c'est quoi /eco shop ? » ou juste « ça va ? » 😉",
-        "Je t'explique les commandes du bot (tickets, modération, giveaways, économie, niveaux, rappels...) et je cherche dans le wiki NationsGlory. Essaie : « comment créer un ticket ? »",
+        "Je connais les {n_commandes} commandes de GuideOn et toute l'aide du site. Demande-moi « comment créer un ticket ? », « c'est quoi /eco shop ? » ou juste « ça va ? » 😉",
+        "Je t'explique les commandes du bot (tickets, modération, giveaways, économie, niveaux, rappels...) et je te guide sur le site. Essaie : « comment créer un ticket ? »",
         "Demande-moi comment faire quelque chose sur ton serveur avec GuideOn, je te donne la commande et la permission qu'il faut 😉",
     ],
     "joke": [
@@ -74,7 +74,7 @@ VARIANTES = {
         "Ok, oublions ça. Qu'est-ce que tu cherches exactement ?",
     ],
     "bot_avis": [
-        "Franchement ? Un seul bot, en français, gratuit, qui fait tickets, modération, giveaways, niveaux, économie et plus encore 😎 Et tout se règle aussi depuis https://guideonbot.fr",
+        "Franchement ? Un seul bot, en français, gratuit, qui fait tickets, modération, giveaways, niveaux, économie et plus encore 😎 Et tout se règle aussi depuis https://guideonbot.guideon.dev",
     ],
     "ia_nature": [
         '100 % IA, 0 % humain 🤖 Mais une IA qui connaît GuideOn par cœur !',
@@ -106,7 +106,7 @@ VARIANTES = {
     "ia_gouts": [
         'Ma couleur ? Le bleu GuideOn 💙 Mon passe-temps ? Expliquer des commandes 😄',
         "J'aime les serveurs bien rangés, les tickets fermés et les giveaways réussis 🎉",
-        "Je n'ai pas de goûts à proprement parler, mais j'ai un faible pour NationsGlory 🌍",
+        "Je n'ai pas de goûts à proprement parler, mais j'ai un faible pour les serveurs bien rangés 🧹",
     ],
     "quoi_de_neuf": [
         'Rien de spécial, je surveille les questions sur GuideOn 👀 Et toi ?',
@@ -133,9 +133,15 @@ VARIANTES = {
         'Repose-toi bien ! Le bot veille sur ton serveur pendant ce temps 😉',
     ],
     "hors_sujet": [
-        "Je suis spécialisé dans GuideOn et NationsGlory, donc là je passe mon tour 😅 Une question sur le bot ?",
-        "Ça, ce n'est pas mon rayon ! Moi, je connais les commandes de GuideOn et le wiki NationsGlory 🤖",
-        "Bonne question, mais je ne réponds qu'aux questions sur le bot GuideOn et NationsGlory. Essaie : « comment créer un giveaway ? »",
+        "Je suis spécialisée dans GuideOn, le bot et son site, donc là je passe mon tour 😅 Une question sur le bot ?",
+        "Ça, ce n'est pas mon rayon ! Moi, je connais les commandes de GuideOn et son site 🤖",
+        "Bonne question, mais je ne réponds qu'aux questions sur le bot GuideOn et son site. Essaie : « comment créer un giveaway ? »",
+    ],
+    "site_web": [
+        "Tout se passe sur https://guideonbot.guideon.dev : connexion avec Discord, puis le **bot-panel** pour configurer ton serveur en quelques clics, sans commande à retenir 😎",
+        "Le site https://guideonbot.guideon.dev est le tableau de bord de GuideOn : tu choisis ton serveur, tu règles tickets, automod, bienvenue ou niveaux, et c'est appliqué tout de suite sur Discord.",
+        "Sur https://guideonbot.guideon.dev, tu trouves trois choses : le **bot-panel** pour configurer le bot, l'**aide** de chaque module (https://guideonbot.guideon.dev/aide) et la **boutique** VIP / Gold+. Il y a même des mini-jeux 🎮",
+        "Va sur https://guideonbot.guideon.dev et connecte-toi avec ton compte Discord. Ensuite, le bot-panel affiche tes serveurs : tu en choisis un et tu configures tout depuis ton navigateur.",
     ],
 }
 

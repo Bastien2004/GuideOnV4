@@ -23,7 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BOT = HERE.parent
-SITE_URL = "https://guideonbot.fr"
+SITE_URL = "https://guideonbot.guideon.dev"
 
 try:
     from tokenizer import tokenize
@@ -60,9 +60,14 @@ def _nettoie_desc(desc):
     return desc, tag
 
 
+from retraits import GROUPES_RETIRES, retire  # noqa: E402
+
+
 def commandes():
     out = {}
     for dossier, groupe in GROUPES.items():
+        if dossier in GROUPES_RETIRES:          # NationsGlory et serveurs privés : l'IA n'en parle pas
+            continue
         for f in sorted((BOT / "cogs" / dossier).glob("*.py")):
             try:
                 tree = ast.parse(f.read_text(encoding="utf-8"))
@@ -107,7 +112,7 @@ def commandes():
                     "options": options,
                     "aide": _page_aide(cle, groupe or "commande"),
                 }
-    return out
+    return {k: v for k, v in out.items() if not retire(k) and "nationsglory" not in v["description"].lower()}
 
 
 def _page_aide(cle, groupe):
@@ -130,7 +135,7 @@ def fiches_site(site):
     docs = []
     for f in sorted((Path(site) / "resources/views/aideCommande").glob("*.blade.php")):
         page = f.name.replace(".blade.php", "")
-        if page == "menu":
+        if page in ("menu", "nationsglory"):
             continue
         url = f"{SITE_URL}/aide/{'accueil' if page == 'acceuil' else page}"
         src = _blade_en_texte(f.read_text(encoding="utf-8"))
