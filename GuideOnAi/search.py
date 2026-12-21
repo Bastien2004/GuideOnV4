@@ -94,15 +94,17 @@ def _in_title(token, title_tokens):
 
 
 class WikiSearch:
-    def __init__(self, path=INDEX_PATH):
+    def __init__(self, path=INDEX_PATH, docs=None):
+        """path : un index JSON {"docs": [...]} ; ou docs : la liste directement (title, url, text, tokens)."""
         self.docs = []
         self.available = False
-        path = Path(path)
-        if not path.exists():
-            print(f"[search] {path.name} introuvable : recherche wiki désactivée")
-            return
-        data = json.loads(path.read_text(encoding="utf-8"))
-        self.docs = data["docs"]
+        if docs is None:
+            path = Path(path)
+            if not path.exists():
+                print(f"[search] {path.name} introuvable : recherche désactivée")
+                return
+            docs = json.loads(path.read_text(encoding="utf-8"))["docs"]
+        self.docs = docs
         self.tf, self.lengths, self.title_tokens = [], [], []
         df = Counter()
         for d in self.docs:

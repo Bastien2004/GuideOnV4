@@ -42,6 +42,7 @@ class PredictResponse(BaseModel):
     permission_detail: str | None = None
     kind: str | None = None            # direct / confirmed / suggestion / wiki / unknown
     used_context: bool = False         # le sujet de la conversation a servi à comprendre la phrase
+    suggestions: list[str] = []        # boutons de réponse rapide (le site les affiche, un clic les envoie)
 
 
 # ============================================================

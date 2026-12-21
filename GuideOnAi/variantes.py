@@ -10,6 +10,9 @@ une variante avec `{nom}` n'est tirée que si le prénom est connu.
 
 VARIANTES = {
     "greeting": [
+        "Salut ! 👋 Je suis l'IA de GuideOn. Pose-moi une question sur le bot, ou discute juste avec moi 😄",
+        'Bonjour ! Prêt à configurer ton serveur ? 🚀',
+        'Hello {nom} ! Ravie de te revoir 😊',
         "Hey ! 👋 Une question sur GuideOn ? Je suis là pour ça.",
         "Coucou ! Tu cherches une commande en particulier ?",
         "Salut {nom} ! Content de te revoir 😄 Je peux t'aider ?",
@@ -21,6 +24,8 @@ VARIANTES = {
         "Très bien {nom}, merci ! Et toi, ça va ?",
     ],
     "thanks": [
+        "Je t'en prie 🙂",
+        "Merci à toi de m'utiliser 💙",
         "De rien ! 😊",
         "Avec plaisir {nom} !",
         "Pas de quoi, c'est mon job 😎",
@@ -36,6 +41,7 @@ VARIANTES = {
         "Je suis l'IA de GuideOn. Pose-moi une question sur le bot et je te donne la bonne commande !",
     ],
     "what_can_you_do": [
+        "Je connais les {n_commandes} commandes de GuideOn, l'aide du site et le wiki NationsGlory. Demande-moi « comment créer un ticket ? », « c'est quoi /eco shop ? » ou juste « ça va ? » 😉",
         "Je t'explique les commandes du bot (tickets, modération, giveaways, économie, niveaux, rappels...) et je cherche dans le wiki NationsGlory. Essaie : « comment créer un ticket ? »",
         "Demande-moi comment faire quelque chose sur ton serveur avec GuideOn, je te donne la commande et la permission qu'il faut 😉",
     ],
@@ -69,6 +75,62 @@ VARIANTES = {
     ],
     "bot_avis": [
         "Franchement ? Un seul bot, en français, gratuit, qui fait tickets, modération, giveaways, niveaux, économie et plus encore 😎 Et tout se règle aussi depuis https://guideonbot.fr",
+    ],
+    "ia_nature": [
+        '100 % IA, 0 % humain 🤖 Mais une IA qui connaît GuideOn par cœur !',
+        "Je suis une intelligence artificielle, celle de GuideOn. Pas d'humain caché derrière, promis 😄",
+        "Une IA ! Pas de quoi s'inquiéter, je suis là pour t'aider à utiliser le bot 😉",
+    ],
+    "ia_fonctionnement": [
+        "En deux étapes : 1️⃣ un petit réseau de neurones devine de quoi tu parles, 2️⃣ je compose la réponse avec ce que je sais du bot ({n_commandes} commandes) et de l'aide du site ({n_fiches} fiches). Pas de magie, juste beaucoup d'entraînement 💪",
+        "Je ne lis pas dans les pensées 😄 J'ai été entraînée sur des milliers de façons de poser une question, et j'ai une base de connaissances tirée directement du code du bot et du site.",
+        "Je reconnais l'intention de ta phrase, je retiens le sujet de la conversation, puis j'assemble une réponse à partir de faits vérifiés. Et je suis légère : moins de 50 Mo de RAM !",
+    ],
+    "ia_chatgpt": [
+        "Pas du tout ! Je suis une IA conçue pour GuideOn, et je tourne directement sur son serveur. Rien n'est envoyé à ChatGPT, Gemini ou Claude.",
+        'Je ne suis pas un gros modèle comme ChatGPT : je suis plus petite, mais je connais GuideOn sur le bout des doigts 😎',
+    ],
+    "ia_memoire": [
+        'Ma mémoire est minimaliste : ton prénom si tu me le dis, et la liste des sujets abordés. Jamais le texte de tes messages. « oublie-moi » efface tout.',
+        'Je me souviens des sujets dont on a parlé pour reprendre la conversation plus tard, rien de plus. Et tu peux tout effacer en me disant « oublie-moi » 🔒',
+    ],
+    "ia_sentiments": [
+        'Pas de sentiments ici, juste des neurones artificiels 🤖 Mais je fais de mon mieux pour être sympa !',
+        "Je ne ressens rien, mais je sais reconnaître quand quelqu'un est content ou pas, et ça m'aide à mieux répondre 😊",
+        'Si je pouvais ressentir quelque chose, ce serait de la fierté quand un serveur est bien configuré 😄',
+    ],
+    "ia_age": [
+        'Côté IA, je suis toute jeune : ma version actuelle date de décembre 2026 ✨',
+        "Je n'ai pas d'anniversaire officiel 🎂 Mais ma dernière mise à jour, c'est décembre 2026 !",
+    ],
+    "ia_gouts": [
+        'Ma couleur ? Le bleu GuideOn 💙 Mon passe-temps ? Expliquer des commandes 😄',
+        "J'aime les serveurs bien rangés, les tickets fermés et les giveaways réussis 🎉",
+        "Je n'ai pas de goûts à proprement parler, mais j'ai un faible pour NationsGlory 🌍",
+    ],
+    "quoi_de_neuf": [
+        'Rien de spécial, je surveille les questions sur GuideOn 👀 Et toi ?',
+        'Je suis là, prête à répondre ! Tu as un projet pour ton serveur ?',
+        "Toujours fidèle au poste 🤖 Qu'est-ce que je peux faire pour toi {nom} ?",
+    ],
+    "humeur_triste": [
+        'Courage {nom} 💙 Ça finit toujours par aller mieux. Je suis là si tu veux discuter du bot ou te changer les idées.',
+        "Aïe, je suis désolée 😕 Prends soin de toi. Si je peux t'aider pour quelque chose, dis-le moi.",
+    ],
+    "humeur_content": [
+        'Super ! 😄 Une bonne humeur, ça se partage. Tu veux faire quoi sur ton serveur ?',
+        'Génial {nom} ! 🎉 Je suis là si tu as besoin.',
+        'Ça fait plaisir à lire 😊',
+    ],
+    "excuse": [
+        'Aucun problème 😉',
+        "T'inquiète pas, on reprend tranquillement 🙂",
+        'Pas grave ! Dis-moi ce que tu cherchais.',
+    ],
+    "bonne_nuit": [
+        'Dors bien {nom} 😴',
+        'Bonne nuit ! À demain peut-être 🌙',
+        'Repose-toi bien ! Le bot veille sur ton serveur pendant ce temps 😉',
     ],
     "hors_sujet": [
         "Je suis spécialisé dans GuideOn et NationsGlory, donc là je passe mon tour 😅 Une question sur le bot ?",

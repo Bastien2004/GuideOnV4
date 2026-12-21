@@ -33,6 +33,8 @@ try:                                   # importé par le bot : « from GuideOnAi
     from .search import WikiSearch, format_hits, STOP_TOKENS
     from .variantes import VARIANTES, ENCHANTE
     from .souvenirs import Souvenirs, il_y_a
+    from .savoir import Savoir
+    from .redaction import rediger_commande, rediger_doute, nettoyer
 except ImportError:                    # lancé comme script : « python predict.py »
     from tokenizer import tokenize
     from vectorizer import vectorize
@@ -41,6 +43,8 @@ except ImportError:                    # lancé comme script : « python predict
     from search import WikiSearch, format_hits, STOP_TOKENS
     from variantes import VARIANTES, ENCHANTE
     from souvenirs import Souvenirs, il_y_a
+    from savoir import Savoir
+    from redaction import rediger_commande, rediger_doute, nettoyer
 
 HERE = Path(__file__).parent
 
@@ -75,7 +79,21 @@ CONVERSATION = {        # intentions de discussion : répondues directement dès
     "joke", "compliment_bot", "insult_bot", "bored", "smalltalk_weather", "smalltalk_time",
     "yes_confirm", "no_deny", "are_you_there", "hors_sujet",
     "info", "bot_avis", "bot_ajouter", "bot_prix",   # questions générales sur le bot
+    "ia_nature", "ia_fonctionnement", "ia_chatgpt", "ia_memoire", "ia_sentiments", "ia_age", "ia_gouts",
+    "quoi_de_neuf", "humeur_triste", "humeur_content", "excuse", "bonne_nuit",   # personnalité de l'IA
 }
+# Boutons proposés sous une réponse (le site les affiche ; un clic renvoie le texte comme question).
+EXEMPLES = ["Comment créer un ticket ?", "C'est quoi /eco shop ?", "Comment lancer un giveaway ?",
+            "Le bot est gratuit ?", "Comment tu fonctionnes ?", "Comment ajouter le bot sur mon serveur ?",
+            "Comment configurer la bienvenue ?", "Raconte une blague", "Comment bannir quelqu'un ?"]
+_RIRE = re.compile(r"^\W*(?:(?:mdr|ptdr|lol|xd|haha+|hihi+|ahah+|jpp|😂|🤣|😆|😹)\W*)+$", re.IGNORECASE)
+# Mot sans voyelle ou avec 5 consonnes de suite : on a tapé au hasard sur le clavier.
+_CHARABIA = re.compile(r"\b(?:\w*[^\Waeiouyàâäéèêëîïôöùûü\d_]{5,}\w*|[^\Waeiouyàâäéèêëîïôöùûü\d_]{3,})\b", re.I)
+RIRES = ["😄", "Haha, content de te faire rire 😆", "😂 Je savais que j'étais drôle !", "Ahah 😁"]
+INCOMPRIS = ["Je ne suis pas sûre de comprendre 🤔 Tu peux reformuler ?",
+             "Hmm, je n'ai pas saisi. Essaie avec d'autres mots, ou choisis une suggestion 👇",
+             "Je sèche un peu là 😅 Tu parles de quelle fonctionnalité du bot ?",
+             "Désolée, je n'ai pas compris. Pose-moi une question sur GuideOn, par exemple sur les tickets ou l'économie !"]
 _PRENOM = re.compile(
     r"\b(?:je m['’ ]?appel+e?s?|mon (?:pr[ée]nom|nom|pseudo) (?:c['’ ]?est|est)|moi c['’ ]?est|appel+e[- ]moi)\s+([^\W\d_][\w\-]{1,19})(?=\s*(?:[,.!?;]|$|et\b|:\)|😊|🙂))",
     re.IGNORECASE,
@@ -102,6 +120,7 @@ _intents = []
 _wiki = None
 _sessions = {}
 _souvenirs = None
+_savoir = None
 
 
 def load(model_path=None):
@@ -150,6 +169,18 @@ def _get_souvenirs():
     if _souvenirs is None:
         _souvenirs = Souvenirs()
     return _souvenirs
+
+
+def _get_savoir():
+    """Base de connaissances (commandes du bot + aide du site), chargée une seule fois."""
+    global _savoir
+    if _savoir is None:
+        _savoir = Savoir()
+    return _savoir
+
+
+def _exemples(n=3, sauf=()):
+    return random.sample([e for e in EXEMPLES if e not in sauf], n)
 
 
 def _get_wiki():
@@ -203,8 +234,9 @@ def _sujet_lisible(intent, de=False):
     de=True : forme après « on parlait » (« de `/ticket close` », « du wiki NationsGlory »)."""
     if intent == "wiki":
         return "du wiki NationsGlory" if de else "le wiki NationsGlory"
+    fiche = _get_savoir().commande(intent)
     m = re.search(r"`(/[^`]+)`", RESPONSES.get(intent, ""))
-    texte = f"`{m.group(1)}`" if m else intent.replace("_", " ")
+    texte = f"`{fiche['commande']}`" if fiche else (f"`{m.group(1)}`" if m else intent.replace("_", " "))
     return f"de {texte}" if de else texte
 
 
@@ -231,14 +263,25 @@ def _rappel(cle, s):
 def _retenir(s, intent):
     """Retient le sujet si c'est une commande ; les politesses (bonjour, merci...) ne le changent pas."""
     g = _groupe(intent)
+    if g is None and intent:
+        fiche = _get_savoir().commande(intent)
+        g = fiche["groupe"] if fiche and fiche["groupe"] in GROUPES else None
     if s is not None and g:
         s["groupe"] = g
 
 
 def _etiquette(intent):
-    """« utiliser `/ticket panel create` » (lu dans la réponse du bot) plutôt que le nom interne de l'intention."""
+    """« utiliser `/ticket panel_create` » (commande lue dans le code du bot) plutôt que le nom de l'intention."""
+    fiche = _get_savoir().commande(intent)
+    if fiche:
+        return f"`{fiche['commande']}`"
     m = re.search(r"`(/[^`]+)`", RESPONSES.get(intent, ""))
-    return f"utiliser `{m.group(1)}`" if m else None
+    return f"`{m.group(1)}`" if m else None
+
+
+def _est_commande(intent):
+    return bool(intent) and intent not in CONVERSATION and intent != "wiki" and (
+        _groupe(intent) is not None or _get_savoir().commande(intent) is not None)
 
 
 def wiki_answer(phrase, strict=True):
@@ -259,12 +302,13 @@ def wiki_answer(phrase, strict=True):
     return format_hits(hits) if ok else None
 
 
-def _resultat(intent, reponse, confiance, kind, contexte=False, permission=False):
+def _resultat(intent, reponse, confiance, kind, contexte=False, permission=False, suggestions=None):
     perm = PERMISSIONS.get(intent) if permission else None
     requise = bool(perm) and perm["type"] != "aucune"
     return {
         "intent": intent,
-        "response": reponse,
+        "response": nettoyer(reponse),
+        "suggestions": list(suggestions or [])[:3],   # boutons de réponse rapide
         "confidence": confiance,
         "permission_required": requise,
         "permission_type": perm["type"] if requise else None,
@@ -284,7 +328,23 @@ def _choisir(intent, s):
     texte = random.choice(choix)
     if s:
         s["derniere"] = texte
-    return texte.replace("{nom}", nom or "").replace(" !", " !").replace("  ", " ")
+    sv = _get_savoir()
+    texte = (texte.replace("{n_commandes}", str(len(sv.commandes)))
+             .replace("{n_fiches}", str(len(sv.recherche_aide.docs))))
+    return texte.replace("{nom}", nom or "").replace(" !", " !").replace("  ", " ").replace(" ,", ",")
+
+
+_SUGG_CONVERSATION = {
+    "greeting": ["Que sais-tu faire ?", "Comment tu fonctionnes ?", "Comment créer un ticket ?"],
+    "what_can_you_do": ["Comment créer un ticket ?", "C'est quoi /eco shop ?", "Le bot est gratuit ?"],
+    "info": ["Comment ajouter le bot sur mon serveur ?", "Le bot est gratuit ?", "Que vaut le bot ?"],
+    "bot_ajouter": ["Comment configurer la bienvenue ?", "Comment créer un ticket ?"],
+    "bot_prix": ["C'est quoi le VIP ?", "Comment ajouter le bot sur mon serveur ?"],
+    "ia_fonctionnement": ["Tu es ChatGPT ?", "Qu'est-ce que tu retiens de moi ?"],
+    "ia_memoire": ["Tu te souviens de moi ?", "Comment tu fonctionnes ?"],
+    "joke": ["Encore une blague !", "Que sais-tu faire ?"],
+    "who_are_you": ["Comment tu fonctionnes ?", "Que sais-tu faire ?"],
+}
 
 
 def _direct(intent, confiance, phrase, kind="direct", contexte=False, s=None):
@@ -292,7 +352,20 @@ def _direct(intent, confiance, phrase, kind="direct", contexte=False, s=None):
         page = wiki_answer(phrase)
         if page:
             return _resultat("wiki", page, confiance, "wiki", contexte)
-    return _resultat(intent, _choisir(intent, s), confiance, kind, contexte, permission=True)
+    if _est_commande(intent):
+        deja = {(s or {}).get("derniere_cmd"), intent}     # ne pas reproposer ce dont on vient de parler
+        texte, sugg, relance = rediger_commande(
+            intent, phrase, _get_savoir(), base=RESPONSES.get(intent), perm=PERMISSIONS.get(intent),
+            nom=(s or {}).get("nom"), voisine_ok=lambda v: v not in deja)
+        if texte:
+            if s is not None and relance:      # « Tu veux aussi voir /mod unban ? » -> un « oui » y répond
+                s["attente"], s["phrase_attente"] = relance, phrase
+            if s is not None:
+                s["derniere_cmd"] = intent
+            return _resultat(intent, texte, confiance, kind, contexte, permission=intent in PERMISSIONS,
+                             suggestions=sugg)
+    return _resultat(intent, _choisir(intent, s), confiance, kind, contexte, permission=intent in PERMISSIONS,
+                     suggestions=_SUGG_CONVERSATION.get(intent))
 
 
 def _bon_retour(s):
@@ -310,19 +383,73 @@ def _hors_sujet(phrase, confiance, s, contexte=False):
     page = wiki_answer(phrase, strict=True)
     if page:
         return _resultat("wiki", page, confiance, "wiki", contexte)
-    return _resultat("hors_sujet", _choisir("hors_sujet", s), confiance, "hors_sujet", contexte)
+    return _resultat("hors_sujet", _choisir("hors_sujet", s), confiance, "hors_sujet", contexte,
+                     suggestions=_exemples())
 
 
-def _proposer(s, intent, confiance, phrase, contexte):
+def _proposer(s, intent, confiance, phrase, contexte, autres=()):
     etiquette = _etiquette(intent)
     if etiquette is None:
         # Pas de commande à confirmer (ex. « clique sur le bouton du panel ») : on donne la réponse, avec prudence.
         _retenir(s, intent)
-        return _resultat(intent, "Si j'ai bien compris : " + _choisir(intent, s), confiance, "suggestion", contexte, permission=True)
+        return _resultat(intent, "Si j'ai bien compris : " + _choisir(intent, s), confiance, "suggestion", contexte,
+                         permission=intent in PERMISSIONS)
     if s is not None:
         s["attente"], s["phrase_attente"] = intent, phrase
         _retenir(s, intent)
-    return _resultat(intent, f"Je pense que tu veux {etiquette}. C'est bien ça ?", confiance, "suggestion", contexte)
+    # Une 2e commande presque aussi probable : on demande laquelle, avec un bouton pour chacune.
+    options = [intent] + [a for a in autres if _etiquette(a)][:1]
+    texte = rediger_doute(options, _get_savoir(), _etiquette)
+    sugg = [f"C'est quoi {_etiquette(o).strip('`')} ?" for o in options] if len(options) > 1 else ["Oui", "Non"]
+    return _resultat(intent, texte, confiance, "suggestion", contexte, suggestions=sugg)
+
+
+AIDE_MODELES = [
+    "D'après le guide « {t} » : {x}\n📖 {u}",
+    "Voilà ce que dit l'aide du site sur « {t} » 👇\n{x}\n📖 La suite : {u}",
+    "{x}\n👉 Tout le guide « {t} » : {u}",
+    "Je t'explique avec le guide « {t} » : {x}\n📖 {u}",
+]
+
+
+def _reponse_aide(phrase, confiance, s, contexte, strict=True):
+    """Question générale sur une fonctionnalité (« comment configurer les tickets ? ») : le passage de l'aide
+    du site qui y répond, avec son lien. strict : le titre de la fiche doit correspondre à la question."""
+    sv = _get_savoir()
+    hits = sv.recherche_aide.search(phrase, k=3, min_coverage=0.5)
+    if not hits:
+        return None
+    h = hits[0]
+    if not (h["in_title"] or (not strict and h["coverage"] >= 0.8)):
+        return None
+    titre = h["title"].split(" — ")[0]
+    texte = random.choice(AIDE_MODELES).format(t=titre, x=h["snippet"], u=h["url"])
+    cmds = [k for k, c in sv.commandes.items() if c.get("aide") == h["url"] and c["niveau"] not in ("DEV",)][:2]
+    if cmds:
+        g = sv.commandes[cmds[0]]["groupe"]
+        if s is not None and g in GROUPES:
+            s["groupe"] = g
+    return _resultat("aide", texte, confiance, "wiki", contexte,
+                     suggestions=[f"À quoi sert {sv.commandes[k]['commande']} ?" for k in cmds])
+
+
+def _incompris(phrase, confiance, s, contexte):
+    """Rien de sûr : l'aide du site, puis une commande dont la DESCRIPTION colle à la question, sinon on l'avoue."""
+    r = _reponse_aide(phrase, confiance, s, contexte, strict=False)
+    if r:
+        return r
+    for cle, h in _get_savoir().chercher_commande(phrase):
+        if h["coverage"] >= 0.6:
+            if s is not None:
+                s["attente"], s["phrase_attente"] = cle, phrase
+            fiche = _get_savoir().commandes[cle]
+            texte = random.choice([
+                "Tu cherches peut-être `{c}` ? Elle sert à : {d}.",
+                "Je pense à `{c}` : {d}. C'est ça ?",
+                "Peut-être `{c}` → {d} ?",
+            ]).format(c=fiche["commande"], d=fiche["description"][:1].lower() + fiche["description"][1:].rstrip("."))
+            return _resultat(cle, texte, confiance, "suggestion", contexte, suggestions=["Oui", "Non"])
+    return _resultat("unknown", random.choice(INCOMPRIS), confiance, "unknown", contexte, suggestions=_exemples())
 
 
 # ── Prédiction ───────────────────────────────────────────────────────────────
@@ -331,7 +458,7 @@ def predict_message(phrase, session=None):
     r = _predict(phrase, session)
     if session is not None and session in _sessions:
         # mémoire durable : on retient les sujets « commande » répondus (pas la politesse, pas les hésitations)
-        retenu = r["intent"] if r["kind"] in ("direct", "confirmed", "wiki") and (_groupe(r["intent"]) or r["intent"] == "wiki") else None
+        retenu = r["intent"] if r["kind"] in ("direct", "confirmed", "wiki") and (_est_commande(r["intent"]) or r["intent"] == "wiki") else None
         _get_souvenirs().noter(session, intent=retenu, nom=_sessions[session].get("nom"))
     return r
 
@@ -359,11 +486,24 @@ def _predict(phrase, session):
             s["nom"] = nom
         return _resultat("my_name", random.choice(ENCHANTE).format(nom=nom), 1.0, "direct")
 
+    # 0 ter) un rire (« mdr », « 😂 ») : le tokenizer les efface, on y répond ici
+    if _RIRE.match(phrase.strip()):
+        return _resultat("rire", random.choice(RIRES), 1.0, "direct")
+
+    # 0 quater) une commande citée telle quelle (« c'est quoi /eco shop ? », « /mod ban ») : on la connaît
+    cle_citee = _get_savoir().citee(phrase)
+    if cle_citee:
+        intent_cite = next((i for i in (cle_citee, cle_citee + "_command") if i in _intents), cle_citee)
+        if s is not None:
+            s["attente"] = s["phrase_attente"] = None
+        _retenir(s, intent_cite)
+        return _direct(intent_cite, 1.0, phrase, s=s)
+
     # 1) réponse à une question de confirmation (« oui » après « Je pense que tu veux X... »)
     if s and s["attente"]:
         attente, phrase_attente = s["attente"], s["phrase_attente"]
         s["attente"] = s["phrase_attente"] = None
-        if intent == "yes_confirm" and confiance >= SEUIL_PROPOSE:
+        if (intent == "yes_confirm" and confiance >= SEUIL_PROPOSE) or phrase.strip().lower() in ("oui", "ouais", "yes", "ok", "oui !"):
             _retenir(s, attente)
             return _direct(attente, confiance, phrase_attente, kind="confirmed", contexte=True, s=s)
         # « non », ou un autre message : la question est abandonnée
@@ -371,13 +511,16 @@ def _predict(phrase, session):
     # 2) suite vague (« et pour en créer un ? ») : on relit la phrase avec le mot du sujet en cours,
     #    puis, à défaut, on favorise les commandes de ce sujet
     contexte = False
+    n_utiles, connus = _part_mots_connus(phrase)
+    if n_utiles and connus == 0 and _CHARABIA.search(phrase):     # « kjhsdf qsdkj » : ni sujet, ni hors-sujet
+        return _resultat("unknown", random.choice(INCOMPRIS), confiance, "unknown", suggestions=_exemples())
     suite = bool(_SUITE.match(phrase))     # « et pour... », « du coup... » : on enchaîne sur le sujet
-    if s and s["groupe"] and (confiance < SEUIL_PROPOSE or suite) and s["groupe"] in MOT_DU_SUJET:
+    if s and s["groupe"] and connus > 0 and (confiance < SEUIL_PROPOSE or suite) and s["groupe"] in MOT_DU_SUJET:
         p2 = _probs(f"{phrase} {MOT_DU_SUJET[s['groupe']]}")
         b = max(range(len(p2)), key=p2.__getitem__)
         if _groupe(_intents[b]) == s["groupe"] and p2[b] > confiance:
             intent, confiance, contexte = _intents[b], p2[b], True
-    if s and s["groupe"] and confiance < SEUIL_PROPOSE:
+    if s and s["groupe"] and connus > 0 and confiance < SEUIL_PROPOSE:
         poids = [p * POIDS_SUJET if _groupe(i) == s["groupe"] else p for p, i in zip(probs, _intents)]
         total = sum(poids) or 1.0
         poids = [p / total for p in poids]
@@ -386,7 +529,6 @@ def _predict(phrase, session):
             intent, confiance, contexte = _intents[b], poids[b], True
 
     # 3) hors sujet : le modèle le dit, ou la phrase est faite de mots qu'il n'a jamais vus
-    n_utiles, connus = _part_mots_connus(phrase)
     if intent == "hors_sujet" and confiance >= SEUIL_INCERTAIN:
         return _hors_sujet(phrase, confiance, s, contexte)
     if n_utiles >= 2 and connus < MOTS_CONNUS_MIN and confiance < SEUIL_SUR and not contexte:
@@ -406,22 +548,35 @@ def _predict(phrase, session):
         # Le classifieur n'est pas sûr : c'est peut-être une question sur le jeu (craft, machine, missile...)
         #  - confiance très basse : une page du wiki qui recouvre bien la question suffit
         #  - confiance moyenne : le classifieur a peut-être raison, la page doit viser le titre
+        r = _reponse_aide(phrase, confiance, s, contexte)      # le guide du site d'abord (titre qui colle)
+        if r:
+            return r
         page = wiki_answer(phrase, strict=(confiance >= SEUIL_INCERTAIN or contexte))
         if page:
             return _resultat("wiki", page, confiance, "wiki", contexte)
-        if confiance >= SEUIL_INCERTAIN:
-            return _proposer(s, intent, confiance, phrase, contexte)
-        return _resultat("unknown", "Je ne comprends pas, reformule ta question", confiance, "unknown", contexte)
+        if confiance >= SEUIL_INCERTAIN and not intent.startswith("dev_"):   # pas de commande d'équipe au hasard
+            return _proposer(s, intent, confiance, phrase, contexte, autres=_suivantes(probs, intent, confiance))
+        return _incompris(phrase, confiance, s, contexte)
 
     if confiance < SEUIL_SUR:
         if intent == "wiki":
             page = wiki_answer(phrase)
             if page:
                 return _resultat("wiki", page, confiance, "wiki", contexte)
-        return _proposer(s, intent, confiance, phrase, contexte)
+        if intent.startswith("dev_"):
+            return _incompris(phrase, confiance, s, contexte)
+        return _proposer(s, intent, confiance, phrase, contexte, autres=_suivantes(probs, intent, confiance))
 
     _retenir(s, intent)
     return _direct(intent, confiance, phrase, contexte=contexte, s=s)
+
+
+def _suivantes(probs, intent, confiance):
+    """Autres commandes presque aussi probables (au moins la moitié de la confiance de la 1re)."""
+    ordre = sorted(range(len(probs)), key=lambda i: -probs[i])
+    return [_intents[i] for i in ordre[:4]
+            if _intents[i] != intent and probs[i] >= 0.5 * confiance and _est_commande(_intents[i])
+            and not _intents[i].startswith("dev_")]
 
 
 def predict(phrase, session="cli"):

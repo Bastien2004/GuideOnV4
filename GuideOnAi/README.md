@@ -1,5 +1,26 @@
 # GuideON AI — Assistant d'intentions
 
+> **Nouveautés (décembre 2026)**
+> - **Sans torch en production** : `train.py` écrit `model.npz` et le bot calcule le modèle avec numpy seul
+>   (≈ 43 Mo de RAM au lieu de ≈ 217 Mo). torch ne sert plus qu'à entraîner : `pip install -r requirements-train.txt`.
+>   Pense à commiter `model.npz` après chaque `python train.py`.
+> - **Hors-sujet** : intention `hors_sujet` (`dataset_hors_sujet.py`) + garde-fou « mots inconnus » :
+>   l'IA refuse poliment ce qui ne concerne ni le bot ni NationsGlory.
+> - **Conversation** : plusieurs réponses par intention de discussion (`variantes.py`), jamais deux fois la même
+>   de suite ; « je m'appelle Léa » est retenu ; les suites vagues (« et pour en créer un ? ») sont relues avec
+>   le mot du sujet en cours.
+> - **Mémoire durable** (`souvenirs.py`) : prénom et sujets abordés gardés dans `data/guideonai_souvenirs.sqlite`
+>   (volume Docker, survit aux redéploiements, ignoré par git). « tu te souviens de moi ? » fait le point,
+>   « oublie-moi » efface tout, effacement automatique après 180 jours d'inactivité. Le texte des messages n'est pas stocké.
+> - **Réponses rédigées** : `savoir.py` connaît les 127 commandes (lues dans `cogs/` par `build_connaissances.py`,
+>   qui produit `commandes.json`) et l'aide du site (`aide_index.json`). `redaction.py` compose chaque réponse
+>   (ouverture, commande, options, niveau requis, conseil tiré du guide, lien, relance) avec des tournures tirées
+>   au hasard : la même question n'a jamais deux fois la même réponse. L'API renvoie aussi `suggestions` (boutons du site).
+>   Après un ajout de commande : `python build_connaissances.py --site <dossier du site>` puis commiter les deux JSON.
+> - **Personnalité** (`dataset_personnalite.py`) : l'IA se décrit (comment elle marche, sa mémoire, pas ChatGPT…)
+>   et suit une conversation simple (humeur, excuses, bonne nuit, rires).
+> - Les sections ci-dessous sur `torch.load` / Dockerfile qui entraîne au build sont anciennes : le Dockerfile n'entraîne plus.
+
 ## 1. Ce que c'est (et ce que ce n'est pas)
 
 GuideON AI est un **classificateur d'intentions**. Il lit une phrase, détermine laquelle des ~120 intentions connues lui ressemble le plus, puis renvoie :
