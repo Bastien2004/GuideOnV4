@@ -1,18 +1,7 @@
 """
-views/ngstaff/derank_view.py — Confirmation du derank staff, multi-serveurs
-(ex-views/alpha/derank_view.py).
-
-Extrait à l'origine de cogs/alpha/derank.py (supprimé depuis) : la logique
-métier (calcul de l'état cible, persistance DB, rôles Discord, pseudo,
-annonces) vit dans utils/ng_derank_logic.py, appelé ici une fois
-l'utilisateur confirmé.
-
-Branché sur BaseLayoutView (owner_id=l'auteur de la commande) : c'est une
-confirmation strictement personnelle (envoyée en followup éphémère), donc le
-cas d'usage exact pour lequel BaseLayoutView apporte tout (restriction au bon
-utilisateur, on_error structuré, on_timeout qui désactive les boutons) sans
-aucune contrepartie.
+views/ngstaff/derank_view.py — Confirmation du derank staff.
 """
+
 from __future__ import annotations
 
 import logging
@@ -21,9 +10,10 @@ import discord
 from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, Separator, TextDisplay
 
-from utils.container_universel import success_container, warning_container
+from utils.container_universel import error_container, success_container, warning_container
 from utils.db.models.staff_grades import GRADE_LABELS
 from utils.ng_derank_logic import execute_derank, guard_message, secondary_dict
+from utils.ng_staff_lookup import resolve_member
 from views._components.base_view import BaseLayoutView
 from utils.system_colors import system_container
 
@@ -34,11 +24,12 @@ class DerankConfirmView(BaseLayoutView):
     """Confirmation avant l'exécution d'un derank (complet, staff, ou un statut secondaire)."""
 
     def __init__(
-        self, membre: discord.Member, member_data: dict, cfg: dict, guild_id: int, role: str,
+        self, membre: discord.Member | None, member_data: dict, cfg: dict, guild_id: int, role: str,
         *, owner_id: int, server: str, statut_defs: list[dict] | None = None,
     ) -> None:
         """Création de l'interface de confirmation du derank.
 
+        `membre` : None si la personne n'est plus sur le Discord.
         `statut_defs` : définitions des statuts du serveur (ng_statut_manager.
         list_statut_defs), résolues par l'appelant AVANT construction — cette
         view est construite de façon synchrone (__init__ -> _build), elle ne
@@ -52,6 +43,7 @@ class DerankConfirmView(BaseLayoutView):
         self.role = role
         self.server = server
         self.statut_defs = statut_defs or []
+        self._running = False
         self._build()
 
     def _build(self) -> None:
@@ -99,6 +91,12 @@ class DerankConfirmView(BaseLayoutView):
                     + "-# Rôle Discord retiré, pseudo et stafflist mis à jour."
                 )
 
+        if self.membre is None:
+            desc += (
+                "\n\n🚪 **Cette personne n'est plus sur le Discord** (partie, expulsée ou bannie) : "
+                "seule la stafflist sera modifiée, et l'annonce utilisera son **pseudo en jeu**."
+            )
+
         c = system_container("ng")
         c.add_item(TextDisplay("# ⚠️ Confirmation de derank"))
         c.add_item(Separator())
@@ -126,6 +124,9 @@ class DerankConfirmView(BaseLayoutView):
     async def _on_confirm(self, interaction: Interaction) -> None:
         """Exécute le derank confirmé."""
         await interaction.response.defer()
+        if self._running:       # double-clic : une seule annonce
+            return
+        self._running = True
 
         d = self.data
         role = self.role
@@ -138,11 +139,23 @@ class DerankConfirmView(BaseLayoutView):
             self.stop()
             return
 
+        # Parti (ou revenu) depuis l'ouverture de cette confirmation ?
+        try:
+            self.membre = await resolve_member(interaction.guild, d["discord_id"])
+        except discord.HTTPException:
+            self._running = False
+            await interaction.followup.send(
+                view=error_container("Discord ne répond pas. **Réessaie** dans un instant."), ephemeral=True)
+            return
+
         await execute_derank(
             interaction.client, self.membre, d, self.cfg, self.guild_id, role, server=self.server,
         )
 
-        await interaction.edit_original_response(view=success_container(f"**{d['pseudo_jeu']}** a été derank."))
+        await interaction.edit_original_response(view=success_container(
+            f"**{d['pseudo_jeu']}** a été derank."
+            + ("\n-# Plus sur le Discord : stafflist mise à jour, aucun rôle à retirer." if self.membre is None else "")
+        ))
         self.stop()
 
     async def _on_cancel(self, interaction: Interaction) -> None:

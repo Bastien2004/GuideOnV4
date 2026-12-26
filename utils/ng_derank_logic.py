@@ -60,10 +60,15 @@ def guard_message(role: str, pseudo_jeu: str, grade: str | None, secondary: dict
 # 📁 Construction des annonces
 # ============================================================
 
-def build_derank_announcement(membre: discord.Member, role: str, old_grade: str | None, *, emoji: str | None = None,
+def build_derank_announcement(membre: discord.Member | None, role: str, old_grade: str | None, *, pseudo_jeu: str, emoji: str | None = None,
     statut_label: str | None = None, statut_badge: str | None = None, ping_role_id: int | None = None) -> LayoutView:
-    """Annonce publique de derank."""
+    """Annonce publique de derank.
 
+    membre None (plus sur le Discord) : pseudo en jeu, une mention
+    s'afficherait « @inconnu » ou en ID.
+    """
+
+    qui = f"<@{membre.id}>" if membre is not None else f"**{discord.utils.escape_markdown(pseudo_jeu)}**"
     prefix = f"{emoji} " if emoji else ""
     ping = f"<@&{ping_role_id}> " if ping_role_id else ""
     view = LayoutView(timeout=None)
@@ -71,16 +76,16 @@ def build_derank_announcement(membre: discord.Member, role: str, old_grade: str 
 
     if role == "complet":
         label = GRADE_LABELS.get(old_grade, old_grade) if old_grade else "l'équipe"
-        c.add_item(TextDisplay(f"{prefix}{ping}Merci à <@{membre.id}> pour son travail en tant que **{label}** !"))
+        c.add_item(TextDisplay(f"{prefix}{ping}Merci à {qui} pour son travail en tant que **{label}** !"))
 
     elif role == "staff":
         label = GRADE_LABELS.get(old_grade, old_grade) if old_grade else "Staff"
-        c.add_item(TextDisplay(f"{prefix}{ping}**Merci** à <@{membre.id}> pour son travail chez les **{label}** !"))
+        c.add_item(TextDisplay(f"{prefix}{ping}**Merci** à {qui} pour son travail chez les **{label}** !"))
 
     else:
         badge = statut_badge or ""
         c.add_item(TextDisplay(
-            f"{prefix}{ping}**Merci** à <@{membre.id}> pour son travail chez les **{statut_label or role}** ! {badge}".rstrip()
+            f"{prefix}{ping}**Merci** à {qui} pour son travail chez les **{statut_label or role}** ! {badge}".rstrip()
         ))
 
     view.add_item(c)
@@ -170,9 +175,9 @@ async def send_to_channel(bot, channel_id, view) -> None:
 # ⚙️ Exécution complète du derank (une fois confirmé)
 # ============================================================
 
-async def execute_derank(bot: discord.Client, membre: discord.Member, member_data: dict, cfg: dict,
+async def execute_derank(bot: discord.Client, membre: discord.Member | None, member_data: dict, cfg: dict,
     guild_id: int, role: str, *, server: str) -> None:
-    """Exécute un derank."""
+    """Exécute un derank. membre None : plus sur le Discord, donc ni rôles ni pseudo à changer."""
 
     grade = member_data["grade"]
     discord_id = member_data["discord_id"]
@@ -193,15 +198,20 @@ async def execute_derank(bot: discord.Client, membre: discord.Member, member_dat
                 await revoke_statut(server, discord_id, key)
         await update_staff_member(server, discord_id, grade=target_grade)
 
-    await apply_staff_roles(
-        membre, cfg,
-        grade=target_grade,
-        secondary=target_secondary,
-        statut_defs=statut_defs,
-        reason=f"Derank {get_server_display_name(server)} : {role}",
-    )
+    if membre is not None:
+        await apply_staff_roles(
+            membre, cfg,
+            grade=target_grade,
+            secondary=target_secondary,
+            statut_defs=statut_defs,
+            reason=f"Derank {get_server_display_name(server)} : {role}",
+        )
 
-    if role == "complet":
+    if membre is None:
+        log.info("[NGSTAFF DERANK] %s (%s) n'est plus sur le Discord : stafflist seulement",
+                 member_data["pseudo_jeu"], discord_id)
+
+    elif role == "complet":
         try:
             await membre.edit(nick=membre.name, reason=f"Derank {get_server_display_name(server)} complet")
         except (discord.Forbidden, discord.HTTPException):
@@ -221,7 +231,7 @@ async def execute_derank(bot: discord.Client, membre: discord.Member, member_dat
         bot,
         cfg.get("rank_channel_id"),
         build_derank_announcement(
-            membre, role, grade, emoji=cfg.get("rank_emoji"),
+            membre, role, grade, pseudo_jeu=member_data["pseudo_jeu"], emoji=cfg.get("rank_emoji"),
             statut_label=statut_def["label"] if statut_def else None,
             statut_badge=statut_def.get("emoji") if statut_def else None,
             ping_role_id=cfg.get("rank_ping_id"),

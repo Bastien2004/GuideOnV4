@@ -13,7 +13,7 @@ API :
     async def get_available_operators(server) -> list[int]
     async def toggle_availability(server, discord_id) -> tuple[bool, str]
     async def get_operator_history(server) -> dict[int, tuple[int | None, int | None]]
-    async def generate_notation_ranges(server, countries_count) -> list[tuple[int, int, int]]
+    async def generate_notation_ranges(server, countries_count, absent_ids=()) -> list[tuple[int, int, int]]
     async def get_all_nota_operators(server) -> list[dict]
 """
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Collection
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -336,9 +337,13 @@ def _avoid_repetition(raw_ranges: list[tuple[int, int]], ops: list[dict], histor
     return [(a[0], a[1], a[2]) for a in assigned]
 
 
-async def generate_notation_ranges(server: str, countries_count: int) -> list[tuple[int, int, int]]:
-    """Gère l'assignation des pays à noter par opérateur, pour un serveur."""
-    available_ids = set(await get_available_operators(server))
+async def generate_notation_ranges(server: str, countries_count: int, absent_ids: Collection[int] = ()) -> list[tuple[int, int, int]]:
+    """Gère l'assignation des pays à noter par opérateur, pour un serveur.
+
+    Seuls comptent ceux qui ont voté présent, ont ENCORE un grade d'opérateur
+    dans la stafflist et ne sont pas dans absent_ids (partis ou bannis du Discord).
+    """
+    available_ids = set(await get_available_operators(server)) - set(absent_ids)
     if not available_ids:
         return []
 

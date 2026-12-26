@@ -27,6 +27,7 @@ from utils.managers.ng_nota_manager import (
 
 from utils.managers.ng_nota_manager import load_nota_config as ng_load_nota_config
 from utils.managers.ng_server_manager import get_server_by_guild, get_server_by_name
+from utils.ng_staff_lookup import has_left, resolve_member
 from views.ngstaff.nota_view import build_presence_view, build_public_nota_view
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,8 @@ class NGSTAFF_NotationsListener(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
         self._deadline_greyed: dict[str, bool] = {}
+        # Dernier contenu affiché du message de présence, par serveur (cf. étape 2 bis).
+        self._shown: dict[str, tuple] = {}
         self._nota_task.start()
 
     def cog_unload(self) -> None:
@@ -110,6 +113,15 @@ class NGSTAFF_NotationsListener(commands.Cog):
             self._deadline_greyed[server] = True
             await self._update_presence_message(cfg, state, deadline_passed=True)
 
+        # 🔄 2 bis. Un opérateur a été derank, banni ou a quitté le Discord : il disparaît
+        # du message. Comparé à chaque passage, donc valable quel que soit le chemin
+        # (/ngstaff derank, edit_stafflist, site, ban Discord…).
+        elif state.get("availability_message_id") is not None and state.get("public_message_id") is None:
+            closed = is_past_deadline(cfg["deadline_weekday"], cfg["deadline_hour"], cfg["deadline_minute"])
+            operators, available = await self._presence_lists(server)
+            if self._shown.get(server) != self._signature(operators, available, closed):
+                await self._update_presence_message(cfg, state, deadline_passed=closed)
+
         # 📅 3. Envoi public + reset
         if (
             is_time_now(cfg["send_public_weekday"], cfg["send_public_hour"], cfg["send_public_minute"])
@@ -136,13 +148,54 @@ class NGSTAFF_NotationsListener(commands.Cog):
                 return None
         return channel
 
+    def _guild(self, server: str) -> discord.Guild | None:
+        """Le Discord du serveur NG (None si le bot n'y est plus)."""
+
+        ng_server = get_server_by_name(server)
+        return self.bot.get_guild(ng_server.discord_guild_id) if ng_server is not None else None
+
+    async def _presence_lists(self, server: str) -> tuple[list[dict], list[int]]:
+        """(opérateurs à afficher, présents) — sans ceux qui ne sont plus sur le Discord."""
+
+        operators = await get_all_nota_operators(server)
+        guild = self._guild(server)
+        if guild is not None:
+            operators = [op for op in operators if not has_left(guild, op["discord_id"])]
+        ids = {op["discord_id"] for op in operators}
+        return operators, [i for i in await get_available_operators(server) if i in ids]
+
+    @staticmethod
+    def _signature(operators: list[dict], available: list[int], closed: bool) -> tuple:
+        return (tuple((op["discord_id"], op["label"], op["skin_head_emoji"]) for op in operators),
+                tuple(sorted(available)), closed)
+
+    async def _absent_ids(self, server: str, ids: list[int]) -> set[int]:
+        """Parmi `ids`, ceux qui ont vraiment quitté le Discord (vérifié auprès de Discord).
+
+        Si Discord ne répond pas, la personne est gardée : une panne ne doit pas
+        retirer un opérateur du tirage.
+        """
+
+        guild = self._guild(server)
+        if guild is None or guild.unavailable:
+            return set()
+        absent: set[int] = set()
+        for discord_id in ids:
+            try:
+                if await resolve_member(guild, discord_id) is None:
+                    absent.add(discord_id)
+            except discord.HTTPException:
+                log.warning("[NGSTAFF NOTATIONS] Vérification impossible de %s, gardé | server=%s", discord_id, server)
+        return absent
+
     async def _send_log(self, cfg: dict, msg: str) -> None:
         """Envoie un message de log après envoi public des notations."""
 
         channel = await self._get_channel(cfg.get("channel_logs_id"))
         if channel:
             try:
-                await channel.send(f"🛡️ **[LOG NOTATIONS NGSTAFF]** {msg}")
+                await channel.send(f"🛡️ **[LOG NOTATIONS NGSTAFF]** {msg}",
+                                   allowed_mentions=discord.AllowedMentions.none())
 
             except discord.HTTPException:
                 pass
@@ -155,8 +208,7 @@ class NGSTAFF_NotationsListener(commands.Cog):
         if channel is None:
             return
 
-        operators = await get_all_nota_operators(server)
-        available  = await get_available_operators(server)
+        operators, available = await self._presence_lists(server)
         view = build_presence_view(operators, available, deadline_passed=False, operator_role_id=cfg.get("operator_role_id"))
 
         try:
@@ -172,6 +224,7 @@ class NGSTAFF_NotationsListener(commands.Cog):
             public_message_id=None,
         )
         self._deadline_greyed[server] = False
+        self._shown[server] = self._signature(operators, available, False)
         log.info("[NGSTAFF NOTATIONS] Message de présence envoyé | server=%s", server)
 
     async def _send_public_and_reset(self, cfg: dict, state: dict) -> None:
@@ -182,7 +235,17 @@ class NGSTAFF_NotationsListener(commands.Cog):
         if channel is None:
             return
 
-        assignments = await generate_notation_ranges(server, cfg.get("countries_count", 238))
+        # 🚫 Écartés du tirage : a voté présent, mais n'est plus opérateur ou plus sur le Discord.
+        operators = await get_all_nota_operators(server)
+        ops_by_id = {op["discord_id"]: op for op in operators}
+        voted = await get_available_operators(server)
+        absent = await self._absent_ids(server, [i for i in voted if i in ops_by_id])
+        ecartes = [f"**{ops_by_id[i]['label']}** (plus sur le Discord)" for i in voted if i in absent]
+        ecartes += [f"<@{i}> (plus opérateur)" for i in voted if i not in ops_by_id]
+        if ecartes:
+            await self._send_log(cfg, "🚫 Écarté(s) de la répartition : " + ", ".join(ecartes) + ".")
+
+        assignments = await generate_notation_ranges(server, cfg.get("countries_count", 238), absent)
 
         if not assignments:
             await self._send_log(cfg, "⚠️ Aucun opérateur disponible — envoi annulé.")
@@ -190,8 +253,6 @@ class NGSTAFF_NotationsListener(commands.Cog):
             await reset_nota_week(server, [])
             return
 
-        operators = await get_all_nota_operators(server)
-        ops_by_id = {op["discord_id"]: op for op in operators}
         date_str = datetime.now(PARIS_TZ).strftime("%d/%m/%Y")
 
         view = build_public_nota_view(
@@ -226,16 +287,20 @@ class NGSTAFF_NotationsListener(commands.Cog):
         channel = await self._get_channel(cfg.get("channel_staff_id"))
         if channel is None:
             return
+        operators, available = await self._presence_lists(server)
+        signature = self._signature(operators, available, deadline_passed)
         try:
             msg = await channel.fetch_message(msg_id)
-        except (discord.NotFound, discord.HTTPException):
+        except discord.NotFound:
+            self._shown[server] = signature     # message supprimé : inutile de le chercher à chaque passage
+            return
+        except discord.HTTPException:
             return
 
-        operators = await get_all_nota_operators(server)
-        available  = await get_available_operators(server)
         view = build_presence_view(operators, available, deadline_passed=deadline_passed, operator_role_id=cfg.get("operator_role_id"))
         try:
             await msg.edit(view=view)
+            self._shown[server] = signature
         except discord.HTTPException:
             log.warning("[NOTATIONS] Impossible de mettre à jour le message de présence | server=%s", server)
 
