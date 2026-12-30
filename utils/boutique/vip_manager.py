@@ -53,7 +53,7 @@ async def send_vip_error(interaction: discord.Interaction) -> None:
     ))
 
     container.add_item(Separator())
-    container.add_item(TextDisplay("-# GuideON Studio"))
+    container.add_item(TextDisplay("-# GuideOn Studio"))
 
     view.add_item(container)
 

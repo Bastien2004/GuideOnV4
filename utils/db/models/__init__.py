@@ -4,6 +4,9 @@ Import central de tous les modèles.
 
 from utils.db.base import Base
 
+# Un modèle absent d'ici est vu comme « table à supprimer » par alembic --autogenerate.
+from utils.db.models.auto_fil import AutoFilConfig
+from utils.db.models.reminder import Reminder
 from utils.db.models.alpha import AlphaMessageConfig
 from utils.db.models.alpha_event_config import AlphaEventConfig
 from utils.db.models.autorole import AutoRoleConfig
@@ -11,7 +14,7 @@ from utils.db.models.bienvenue import BienvenueConfig
 from utils.db.models.birthday import BirthdayConfig, BirthdayUser
 from utils.db.models.bot_ban import BotBan
 from utils.db.models.bot_guild_event import BotGuildEvent
-from utils.db.models.boutique import ShopEntry, ShopRole
+from utils.db.models.boutique import ShopEntry, ShopEvent, ShopRole, ShopSubscription
 from utils.db.models.bug_report import BugReport
 from utils.db.models.command_stats import CommandStatDaily
 from utils.db.models.control_admin import CommandControl
@@ -59,6 +62,8 @@ from utils.db.models.medialink_template import MediaTemplate
 from utils.db.models.medialink_log import MediaLog, MediaLogLevel
 
 __all__ = [
+    "AutoFilConfig",
+    "Reminder",
     "AlphaEventConfig",
     "AlphaMessageConfig",
     "AutoRoleConfig",
@@ -118,7 +123,9 @@ __all__ = [
     "Sanction",
     "SanctionType",
     "ShopEntry",
+    "ShopEvent",
     "ShopRole",
+    "ShopSubscription",
     "StaffConfig",
     "Ticket",
     "TicketPanel",

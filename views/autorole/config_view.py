@@ -12,6 +12,7 @@ from discord import ButtonStyle, Interaction
 from discord.ui import ActionRow, Button, LayoutView, Section, Separator, TextDisplay
 
 from utils.autorole_logic import autorole_role_problem
+from utils.role_safety import actor_role_problem
 from utils.boutique.gold_manager import is_gold, send_gold_error
 from utils.container_universel import error_container
 from utils.perm_admin import is_admin
@@ -199,7 +200,8 @@ async def _validate_role_selection(interaction: Interaction, role_id: int) -> Op
         return "Rôle introuvable sur ce serveur."
     # Hiérarchie, @everyone, rôles gérés (Booster, bots, intégrations) et
     # rôles porteurs de permissions sensibles (cf. utils/autorole_logic.py).
-    return autorole_role_problem(guild, guild.get_role(role_id))
+    role = guild.get_role(role_id)
+    return autorole_role_problem(guild, role) or actor_role_problem(interaction.user, role)
 
 
 def _cb_set_role(guild_id, bot, author_id, key, emoji, label):

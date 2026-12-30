@@ -4,8 +4,12 @@ cogs/api/base.py — App FastAPI unifiée partagée par tous les modules.
 
 from __future__ import annotations
 
+import asyncio
+import functools
+import inspect
 import logging
 import secrets
+import typing
 import discord
 
 from fastapi import FastAPI, Request, status, HTTPException
@@ -20,6 +24,8 @@ from fastapi.responses import JSONResponse
 
 
 log = logging.getLogger(__name__)
+
+BOT_LOOP_TIMEOUT_SECONDS = 25.0
 
 
 # ============================================================
@@ -76,3 +82,38 @@ def require_token(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> Non
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token **invalide**.",
         )
+
+# ============================================================
+# 🧵 Exécution sur la boucle du bot
+# ============================================================
+
+def on_bot_loop(fn):
+    """Décorateur : le handler s'exécute sur la boucle asyncio du bot.
+
+    L'API tourne dans son propre thread. Les caches et verrous des managers
+    appartiennent à la boucle du bot : les utiliser depuis celle de l'API peut
+    lever « bound to a different event loop » ou bloquer la requête pour
+    toujours (constaté sur /boutique/add, audit 2026-12). Contrairement à
+    api_dashboard._run, le bot n'a pas besoin d'être « ready » : une vente
+    reçue pendant un démarrage est bien enregistrée.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        bot = getattr(app.state, "bot", None)
+        loop = getattr(bot, "loop", None)
+        if not isinstance(loop, asyncio.AbstractEventLoop) or loop is asyncio.get_running_loop():
+            return await fn(*args, **kwargs)
+        future = asyncio.run_coroutine_threadsafe(fn(*args, **kwargs), loop)
+        try:
+            return await asyncio.wait_for(asyncio.wrap_future(future), BOT_LOOP_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=504, detail="Le bot a mis trop de temps à répondre.")
+
+    # Annotations résolues ici : le module du handler, pas celui-ci (selon les versions de FastAPI).
+    hints = typing.get_type_hints(fn, include_extras=True)
+    signature = inspect.signature(fn)
+    wrapper.__signature__ = signature.replace(parameters=[
+        p.replace(annotation=hints.get(name, p.annotation)) for name, p in signature.parameters.items()
+    ])
+    return wrapper

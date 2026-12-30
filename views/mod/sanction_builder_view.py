@@ -87,6 +87,7 @@ class SanctionBuilderView(BaseLayoutView):
         self.reason: str | None = None
         self.duration_seconds: int | None = None
         self.notify_mp: bool = True
+        self._applying: bool = False
 
         self._build()
 
@@ -312,7 +313,15 @@ class SanctionBuilderView(BaseLayoutView):
             return
 
         await interaction.response.defer()
+        if self._applying:      # double-clic : une seule sanction (et un seul MP)
+            return
+        self._applying = True
+        try:
+            await self._confirm(interaction)
+        finally:
+            self._applying = False
 
+    async def _confirm(self, interaction: discord.Interaction) -> None:
         dm_sent = False
         if self.notify_mp:
             try:
@@ -355,4 +364,5 @@ class SanctionBuilderView(BaseLayoutView):
 
         done_view = success_container("\n".join(recap_lines))
         await self.push_update(interaction, view=done_view)
+        self.target = None      # déjà appliquée : un clic resté en attente ne la rejoue pas
         self.stop()

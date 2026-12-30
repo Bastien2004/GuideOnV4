@@ -83,17 +83,19 @@ class JoinToCreateConfigView(BaseLayoutView):
             container.add_item(TextDisplay("*Aucun salon déclencheur configuré.*"))
             container.add_item(Separator())
         else:
-            for trigger in self.triggers:
+            for index, trigger in enumerate(self.triggers):
                 trigger_id = trigger["id"]
                 channel_display = f"<#{trigger['trigger_channel_id']}>" if trigger.get("trigger_channel_id") else "`Salon introuvable`"
                 category_display = f"<#{trigger['category_id']}>" if trigger.get("category_id") else "`Catégorie introuvable`"
+
+                pause = "" if index < limite else "\n-# ⏸️ **En pause** : au-delà de la limite sans Gold+."
 
                 rename_btn = Button(label="Renommer", style=ButtonStyle.secondary, emoji=ICON_MODIFIER)
                 rename_btn.callback = self._cb_open_rename_modal(trigger_id)
                 container.add_item(Section(
                     TextDisplay(
                         f"**☎️ {channel_display}**\n"
-                        f"-# <:fichier:1495446721520730242> {category_display}"
+                        f"-# <:fichier:1495446721520730242> {category_display}{pause}"
                     ),
                     accessory=rename_btn,
                 ))

@@ -19,6 +19,7 @@ from views._components.base_view import BaseLayoutView
 from views._components.select_page import SelectPageView
 from utils.managers.reaction_role_manager import (
     creer_message_reaction,
+    message_en_pause,
     obtenir_limite_couples,
     obtenir_limite_messages,
     obtenir_tous_messages,
@@ -719,12 +720,14 @@ async def _build_list(container, guild_id, bot, author_id):
 
             delete_btn.callback = delete_cb
             url = f"https://discord.com/channels/{guild_id}/{data_msg['channel_id']}/{msg_id}"
+            pause = ("\n-# ⏸️ **En pause** : au-delà de la limite sans Gold+."
+                     if await message_en_pause(guild_id, int(msg_id)) else "")
             container.add_item(Section(
                 TextDisplay(
                     f"**#{channel.name}** — créé le {created_at}\n"
                     f"-# {couples_count} couple(s)  ·  {utilisations_text}"
                     + (f"  ·  {preview}" if preview else "")
-                    + f"  ·  [Voir le message]({url})"
+                    + f"  ·  [Voir le message]({url})" + pause
                 ),
                 accessory=delete_btn,
             ))

@@ -13,6 +13,7 @@ from discord.ui import ActionRow, Button, Container, Section, Separator, TextDis
 
 from utils.birthday import strip_birthday_role
 from utils.container_universel import error_container
+from utils.invite_rewards import dangerous_permissions
 from utils.perm_admin import is_admin
 from utils.managers.birthday_manager import (
     delete_user_birthday,
@@ -25,6 +26,7 @@ from utils.managers.birthday_manager import (
 from views._components.base_view import BaseLayoutView
 from views._components.paginated_view import PaginatedView
 from views._components.select_page import SelectPageView
+from utils.role_safety import actor_role_problem
 from utils.settings import settings
 from utils.system_colors import system_container
 
@@ -294,7 +296,12 @@ async def _validate_role_for_birthday(interaction: Interaction, role_id: int) ->
             f"Je ne peux pas attribuer {role.mention} : son rang est "
             f"**supérieur ou égal** au mien.\n-# Placez mon rôle plus haut dans la hiérarchie."
         )
-    return None
+    # N'importe quel membre choisit sa date d'anniversaire : pas de rôle de
+    # modération, ni de rôle plus haut que celui de la personne qui configure.
+    dangerous = dangerous_permissions(role)
+    if dangerous:
+        return f"{role.mention} donne des permissions sensibles ({', '.join(dangerous)})."
+    return actor_role_problem(interaction.user, role)
 
 
 def _cb_pick_role(guild_id, bot, author_id):

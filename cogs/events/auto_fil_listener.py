@@ -36,7 +36,7 @@ class AutoFilListener(commands.Cog):
             return
 
         try:
-            if not await is_auto_fil_channel(message.channel.id):
+            if not await is_auto_fil_channel(message.guild.id, message.channel.id):
                 return
         except Exception:
             log.exception("[AUTO_FIL_LISTENER] Échec vérification config guild=%s channel=%s", message.guild.id, message.channel.id)

@@ -16,7 +16,8 @@ from utils.db.models.control_admin import CommandControl
 from utils.db.session import get_session
 
 COMMANDS = [
-    # ── Général (7) ──
+    # ── Général (8) ──
+    "boutique_cmd",
     "id_cmd",
     "info_cmd",
     "ping_cmd",
@@ -52,9 +53,10 @@ COMMANDS = [
     # ── Delta (1) ──
     "delta_test",
 
-    # ── Dev (18) ──
+    # ── Dev (19) ──
     "dev_avatar_bot",
     "dev_botban",
+    "dev_boutique",
     "dev_command_visibility",
     "dev_database",
     "dev_debug_cmd",

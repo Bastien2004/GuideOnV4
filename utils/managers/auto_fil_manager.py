@@ -48,16 +48,16 @@ async def list_configs(guild_id: int) -> list[dict]:
     return [row.copy() for row in result]
 
 
-async def is_auto_fil_channel(channel_id: int) -> bool:
-    """True si ce salon précis a l'auto-fil actif — interrogé par le
-    listener (cogs/events/auto_fil_listener.py) à CHAQUE message d'un
-    salon textuel, donc volontairement une requête ciblée (pas
-    list_configs) pour rester légère même hors cache."""
-    async with get_session() as session:
-        row_id = await session.scalar(
-            select(AutoFilConfig.id).where(AutoFilConfig.channel_id == channel_id)
-        )
-    return row_id is not None
+async def is_auto_fil_channel(guild_id: int, channel_id: int) -> bool:
+    """True si ce salon a l'auto-fil actif.
+
+    Appelé à CHAQUE message : lu dans le cache du serveur. Avant (audit
+    2026-12), chaque message de chaque salon ouvrait une connexion PostgreSQL.
+    Au-delà de la limite (Gold+ terminé), les salons les plus récents sont en
+    pause : toujours configurés, réactivés si le serveur repasse Gold+.
+    """
+    configs = await list_configs(guild_id)
+    return any(c["channel_id"] == channel_id for c in configs[:get_limit(guild_id)])
 
 
 def get_limit(guild_id: int) -> int:

@@ -127,7 +127,7 @@ async def avatar_bot(interaction: Interaction, id_serveur: str, image: Optional[
                 view=error_container(f"Discord a **refusé** cette image : `{e}`"), ephemeral=True,
             )
 
-        created = await add_entry(ShopRole.AVATAR_PERSO, guild_id)
+        created = await add_entry(ShopRole.AVATAR_PERSO, guild_id, actor_id=interaction.user.id)
         suffix = " (nouvel add-on enregistré en boutique)" if created else " (add-on déjà enregistré en boutique)"
         log.info(
             "[AVATAR_PERSO] Avatar appliqué pour %s (%d) | demandé par %d%s",
@@ -161,7 +161,7 @@ async def avatar_bot(interaction: Interaction, id_serveur: str, image: Optional[
             view=error_container(f"Discord a **refusé** cette opération : `{e}`"), ephemeral=True,
         )
 
-    removed = await remove_entry(ShopRole.AVATAR_PERSO, guild_id)
+    removed = await remove_entry(ShopRole.AVATAR_PERSO, guild_id, actor_id=interaction.user.id)
     suffix = " (add-on retiré de la boutique)" if removed else " (le serveur n'avait pas l'add-on enregistré)"
     log.info(
         "[AVATAR_PERSO] Avatar retiré pour %s (%d) | demandé par %d%s",

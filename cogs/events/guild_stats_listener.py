@@ -12,7 +12,8 @@ cogs/api/*, lue depuis utils/managers/guild_stats_manager.py), pas une
 fonctionnalité que les admins de serveur activent/désactivent.
 
   - on_member_join / on_member_remove : +1 arrivée / +1 départ (jour UTC)
-  - on_message : +1 message pour (guild, membre, jour UTC)
+  - on_message : +1 message pour (guild, membre, jour UTC), compté en
+    mémoire et enregistré en une fois toutes les FLUSH_SECONDS
   - on_voice_state_update : cumul du temps passé en vocal pour le
     serveur — même mécanique de session en mémoire que
     ExpListener._voice_sessions (cf. cogs/events/exp_listener.py) :
@@ -30,18 +31,22 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import Counter
+from datetime import datetime, timezone
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from utils.managers.guild_stats_manager import (
     record_arrival,
     record_departure,
-    record_message,
+    record_messages,
     record_voice_minutes,
 )
 
 log = logging.getLogger(__name__)
+
+FLUSH_SECONDS = 20
 
 
 class GuildStatsListener(commands.Cog):
@@ -49,6 +54,27 @@ class GuildStatsListener(commands.Cog):
         self.bot = bot
         # Sessions vocales en cours → {guild_id: {user_id: join_timestamp}}
         self._voice_sessions: dict[int, dict[int, float]] = {}
+        self._messages: Counter = Counter()     # {(guild, membre, jour UTC): messages}
+        self.flush_messages.start()
+
+    async def cog_unload(self) -> None:
+        self.flush_messages.cancel()
+        await self._flush()
+
+    @tasks.loop(seconds=FLUSH_SECONDS)
+    async def flush_messages(self) -> None:
+        await self._flush()
+
+    async def _flush(self) -> None:
+        """Enregistre les compteurs. En cas d'échec, ils sont gardés pour l'essai suivant."""
+        if not self._messages:
+            return
+        pending, self._messages = self._messages, Counter()
+        try:
+            await record_messages(pending)
+        except Exception:
+            self._messages.update(pending)
+            log.exception("[GUILD STATS] Échec enregistrement de %d compteur(s) de messages", len(pending))
 
     # ----------------------------------------------------
     # Arrivées / départs
@@ -82,13 +108,7 @@ class GuildStatsListener(commands.Cog):
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot or not message.guild:
             return
-        try:
-            await record_message(message.guild.id, message.author.id)
-        except Exception:
-            log.exception(
-                "[GUILD STATS] Échec enregistrement message (guild=%s, user=%s)",
-                message.guild.id, message.author.id,
-            )
+        self._messages[(message.guild.id, message.author.id, datetime.now(timezone.utc).date())] += 1
 
     # ----------------------------------------------------
     # Vocal

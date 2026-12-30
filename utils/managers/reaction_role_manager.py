@@ -145,6 +145,19 @@ async def obtenir_tous_messages(guild_id: int) -> dict[str, dict]:
 # ============== LOOKUP EMOJI → RÔLE ===================
 # ======================================================
 
+async def message_en_pause(guild_id: int, message_id: int) -> bool:
+    """True si le message dépasse la limite du serveur (Gold+ terminé).
+
+    Les messages les plus anciens restent actifs. En pause, une réaction ne
+    donne plus de rôle ; la retirer l'enlève toujours.
+    """
+    limite = obtenir_limite_messages(guild_id)
+    messages = await _get_guild_messages_cached(guild_id)
+    if len(messages) <= limite:
+        return False
+    return str(message_id) not in sorted(messages, key=int)[:limite]
+
+
 async def obtenir_role_par_message_emoji(guild_id: int, message_id: int, emoji: str) -> Optional[int]:
     """Retourne le role_id associé à un emoji sur un message."""
 

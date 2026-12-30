@@ -21,7 +21,7 @@ from utils.managers.ng_server_manager import (
     NGServerNotFoundError,
 )
 
-from cogs.api.base import app, require_token
+from cogs.api.base import app, on_bot_loop, require_token
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ class ServerUpdate(BaseModel):
     discord_guild_id: int
     display_name: str | None = None
     edition: str | None = None
-    active: bool | None = True
+    active: bool | None = None
 
 
 # ============================================================
@@ -58,6 +58,7 @@ class ServerUpdate(BaseModel):
 # ============================================================
 
 @app.get("/servers", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def get_servers(request: Request, active_only: bool = True):
     """Retourne la liste des serveurs NG."""
 
@@ -84,6 +85,7 @@ async def get_servers(request: Request, active_only: bool = True):
 
 
 @app.post("/servers/add", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def add_server(request: Request, payload: ServerCreate):
     """Crée un nouveau serveur NG."""
     try:
@@ -112,6 +114,7 @@ async def add_server(request: Request, payload: ServerCreate):
 
 
 @app.post("/servers/update", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def update_server(request: Request, payload: ServerUpdate):
     """Met à jour display_name / edition / active d'un serveur NG existant."""
     try:
@@ -137,6 +140,7 @@ async def update_server(request: Request, payload: ServerUpdate):
 
 
 @app.delete("/servers/{discord_guild_id}", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def delete_server(request: Request, discord_guild_id: int):
     """Supprime un serveur NG (utilisé par le tableau admin Laravel)."""
     server = await dev_delete_server_by_guild(discord_guild_id)

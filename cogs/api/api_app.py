@@ -1,5 +1,5 @@
 """
-cogs/api/api_app.py — API Boutique + ONU.
+cogs/api/api_app.py — API ONU + démarrage du serveur (la boutique est dans api_boutique.py).
 """
 
 from __future__ import annotations
@@ -14,35 +14,11 @@ from pydantic import BaseModel, field_validator
 
 from utils.managers import boutique_manager as bm
 from utils.managers import onu_manager as om
-from utils.managers.boutique_manager import ShopRole
 from utils.settings import settings
 
-from cogs.api.base import app, limiter, require_token
+from cogs.api.base import app, on_bot_loop, require_token
 
 log = logging.getLogger(__name__)
-
-
-# ============================================================
-# 💰 Schémas — Boutique
-# ============================================================
-
-class ShopPayload(BaseModel):
-    role: str
-    discord_id: str
-
-    @field_validator("role")
-    @classmethod
-    def _valid_role(cls, v: str) -> str:
-        bm.role_from_str(v)
-        return v
-
-    @field_validator("discord_id")
-    @classmethod
-    def _valid_id(cls, v: str) -> str:
-        v = v.strip()
-        if not v.isdigit():
-            raise ValueError("discord_id doit être un **identifiant numérique**.")
-        return v
 
 
 # ============================================================
@@ -104,51 +80,11 @@ async def health(request: Request):
 
 
 # ============================================================
-# 💰 Endpoints — Boutique
-# ============================================================
-
-@app.get("/boutique", dependencies=[Depends(require_token)])
-async def get_all(request: Request):
-    return await bm.list_entries()
-
-
-@app.get("/boutique/{role}", dependencies=[Depends(require_token)])
-async def get_role(request: Request, role: str):
-    try:
-        shop_role = bm.role_from_str(role)
-    except ValueError:
-        raise HTTPException(status_code=400, detail=f"Rôle inconnu : {role!r}")
-    data = await bm.list_entries(shop_role)
-    return data[shop_role.value]
-
-
-@app.post("/boutique/add", dependencies=[Depends(require_token)])
-async def add(request: Request, payload: ShopPayload):
-    role: ShopRole = bm.role_from_str(payload.role)
-    created = await bm.add_entry(role, payload.discord_id)
-    return {
-        "created": created,
-        "role": role.value,
-        "discord_id": payload.discord_id,
-    }
-
-
-@app.post("/boutique/remove", dependencies=[Depends(require_token)])
-async def remove(request: Request, payload: ShopPayload):
-    role: ShopRole = bm.role_from_str(payload.role)
-    deleted = await bm.remove_entry(role, payload.discord_id)
-    return {
-        "deleted": deleted,
-        "role": role.value,
-        "discord_id": payload.discord_id,
-    }
-
-
-# ============================================================
 # ☕ Endpoints — ONU
 # ============================================================
 
 @app.get("/onu/{guild_id}", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def get_onu_config(request: Request, guild_id: int):
     config = await om.get_config(guild_id)
     if config is None:
@@ -157,6 +93,7 @@ async def get_onu_config(request: Request, guild_id: int):
 
 
 @app.post("/onu/update_all", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def update_onu_config(request: Request, config: ONUConfigUpdate):
     try:
         return await om.update_full_config(config.model_dump(exclude_none=True))
@@ -165,6 +102,7 @@ async def update_onu_config(request: Request, config: ONUConfigUpdate):
 
 
 @app.post("/onu/{guild_id}/ping/add", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def add_onu_ping(request: Request, guild_id: int, ping: ONUPingPayload):
     try:
         return await om.add_ping(guild_id, ping.discord_id, ping.name or "Unknown")
@@ -173,6 +111,7 @@ async def add_onu_ping(request: Request, guild_id: int, ping: ONUPingPayload):
 
 
 @app.post("/onu/{guild_id}/ping/remove", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def remove_onu_ping(request: Request, guild_id: int, discord_id: int):
     try:
         return await om.remove_ping(guild_id, discord_id)

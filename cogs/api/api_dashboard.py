@@ -354,7 +354,13 @@ def _category(ctx: GuildCtx, category_id: int, *, label: str = "Catégorie") -> 
     return category
 
 
-def _role(ctx: GuildCtx, role_id: int, *, label: str = "Rôle", assignable: bool = False) -> discord.Role:
+def _role(ctx: GuildCtx, role_id: int, *, label: str = "Rôle", assignable: bool = False,
+          current: int | None = None) -> discord.Role:
+    """assignable : le bot DONNERA ce rôle → mêmes règles que dans les menus Discord.
+
+    current : rôle déjà enregistré. S'il ne change pas (le site renvoie toute la
+    configuration), un administrateur moins haut placé peut modifier le reste.
+    """
     role = ctx.guild.get_role(role_id)
     if role is None:
         raise _fail(422, f"{label} : rôle introuvable sur ce serveur.")
@@ -366,6 +372,17 @@ def _role(ctx: GuildCtx, role_id: int, *, label: str = "Rôle", assignable: bool
         me = ctx.guild.me
         if me is None or role.position >= me.top_role.position:
             raise _fail(422, f"{label} : ce rôle est au-dessus ou au niveau de celui du bot dans la hiérarchie.")
+        if role.id == current:
+            return role
+        # Le bot donne avec SES permissions : sans ces contrôles, un administrateur
+        # pouvait faire distribuer (et recevoir) un rôle plus haut que le sien.
+        from utils.invite_rewards import dangerous_permissions
+        from utils.role_safety import actor_role_problem
+        if actor_role_problem(ctx.member, role) is not None:
+            raise _fail(422, f"{label} : ce rôle est au-dessus ou au niveau de votre rôle le plus haut.")
+        dangerous = dangerous_permissions(role)
+        if dangerous:
+            raise _fail(422, f"{label} : ce rôle donne des permissions sensibles ({', '.join(dangerous)}).")
     return role
 
 
@@ -605,17 +622,14 @@ async def autorole_update(payload: AutoRoleUpdate, ctx: GuildCtx = Depends(guild
     if "auto_role_active" in data and data["auto_role_active"] is None:
         raise _fail(422, "auto_role_active ne peut pas être null.")
 
+    current = await autorole_mgr.load_autorole_config(ctx.gid)
     for i in (1, 2, 3):
         key = f"role_id_{i}"
         if key in data and data[key] is not None:
             # le bot doit pouvoir donner ce rôle : pas @everyone, pas un rôle de bot, et sous le rôle du bot
-            role = _role(ctx, data[key], label=f"Rôle automatique {i}", assignable=True)
-            from utils.invite_rewards import dangerous_permissions
-            dangerous = dangerous_permissions(role)
-            if dangerous:
-                raise _fail(422, f"Rôle automatique {i} : ce rôle donne des permissions sensibles "
-                                 f"({', '.join(dangerous)}) à tous les nouveaux membres.")
-            data[key] = role.id
+            # (ni permissions sensibles, ni rôle plus haut que celui de l'administrateur : cf. _role)
+            data[key] = _role(ctx, data[key], label=f"Rôle automatique {i}", assignable=True,
+                              current=current.get(key)).id
 
     if data.get("role_id_3"):
         _require_gold(ctx, "Le 3e rôle automatique")
@@ -651,15 +665,17 @@ async def birthday_update(payload: BirthdayUpdate, ctx: GuildCtx = Depends(guild
 
     data = _changes(payload)
 
+    old_role_id = (await birthday_mgr.load_birthday_config(ctx.gid)).get("role_id")
+
     if "enabled" in data and data["enabled"] is None:
         raise _fail(422, "enabled ne peut pas être null.")
     if "channel_id" in data:
         data["channel_id"] = _opt_text_channel(ctx, data["channel_id"], "Salon d'annonce")
     if "role_id" in data and data["role_id"] is not None:
-        # mêmes règles que /birthday config : pas @everyone, pas un rôle géré, sous le rôle du bot
-        data["role_id"] = _role(ctx, data["role_id"], label="Rôle anniversaire", assignable=True).id
+        # mêmes règles que /birthday config
+        data["role_id"] = _role(ctx, data["role_id"], label="Rôle anniversaire", assignable=True,
+                                current=old_role_id).id
 
-    old_role_id = (await birthday_mgr.load_birthday_config(ctx.gid)).get("role_id")
     cfg = await birthday_mgr.save_birthday_config(ctx.gid, data)
 
     # comme views/birthday/config_view.py : si le rôle change ou est retiré, on l'enlève aux membres fêtés
@@ -1676,7 +1692,7 @@ async def _post_or_edit_panel(ctx: GuildCtx, panel_id: str, merged: dict) -> dis
         title=merged["title"],
         message=merged["panel_message"],
         emoji=merged.get("panel_emoji"),
-        image_url=merged.get("panel_image_url"),
+        image_url=merged.get("panel_image_url") if is_gold(ctx.gid) else None,
     )
     try:
         msg = None

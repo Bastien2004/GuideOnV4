@@ -12,7 +12,7 @@ from starlette import status
 
 from utils.managers import ng_staff_manager as asm
 from utils.managers.ng_server_manager import get_server_by_guild
-from cogs.api.base import app, require_token
+from cogs.api.base import app, on_bot_loop, require_token
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +65,7 @@ class Blame(BaseModel):
 # ============================================================
 
 @app.get("/staff", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def get_staff(request: Request, guild_id: int):
     """Récupère toute la liste du staff pour un serveur donné."""
     server = _resolve_server(guild_id)
@@ -73,6 +74,7 @@ async def get_staff(request: Request, guild_id: int):
 
 
 @app.get("/staff/{discord_id}", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def get_staff_member(request: Request, discord_id: int, guild_id: int):
     """Récupère un membre spécifique."""
     server = _resolve_server(guild_id)
@@ -83,6 +85,7 @@ async def get_staff_member(request: Request, discord_id: int, guild_id: int):
 
 
 @app.post("/staff/member/add", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def add_staff_member(request: Request, member: StaffMember):
     """Ajoute un membre (échoue si déjà présent)."""
     server = _resolve_server(member.guild_id)
@@ -106,6 +109,7 @@ async def add_staff_member(request: Request, member: StaffMember):
 
 
 @app.post("/staff/member/upsert", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def upsert_staff_member(request: Request, member: StaffMember):
     """Ajoute ou met à jour un membre."""
     server = _resolve_server(member.guild_id)
@@ -125,6 +129,7 @@ async def upsert_staff_member(request: Request, member: StaffMember):
 
 
 @app.post("/staff/member/update", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def update_staff_member(request: Request, payload: UpdateMemberPayload):
     """Met à jour les champs fournis d'un membre."""
     server = _resolve_server(payload.guild_id)
@@ -142,6 +147,7 @@ async def update_staff_member(request: Request, payload: UpdateMemberPayload):
 
 
 @app.delete("/staff/member/remove/{discord_id}", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def remove_staff_member(request: Request, discord_id: int, guild_id: int):
     """Supprime un membre du staff."""
     server = _resolve_server(guild_id)
@@ -152,6 +158,7 @@ async def remove_staff_member(request: Request, discord_id: int, guild_id: int):
 
 
 @app.post("/staff/member/{discord_id}/blame/add", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def add_blame(request: Request, discord_id: int, blame: Blame):
     """Ajoute un blâme à un membre."""
     server = _resolve_server(blame.guild_id)
@@ -169,6 +176,7 @@ async def add_blame(request: Request, discord_id: int, blame: Blame):
 
 
 @app.delete("/staff/member/{discord_id}/blame/remove/{index}", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def remove_blame(request: Request, discord_id: int, index: int, guild_id: int):
     """Supprime un blâme d'un membre."""
     server = _resolve_server(guild_id)

@@ -91,7 +91,7 @@ class AutoFilConfigView(BaseLayoutView):
             container.add_item(TextDisplay("*Aucun salon auto-fil configuré.*"))
             container.add_item(Separator())
         else:
-            for cfg in self.configs:
+            for index, cfg in enumerate(self.configs):
                 cfg_id = cfg["id"]
                 channel = self.guild.get_channel(cfg["channel_id"])
                 channel_display = channel.mention if channel is not None else "`Salon supprimé`"
@@ -100,10 +100,12 @@ class AutoFilConfigView(BaseLayoutView):
                 if isinstance(channel, (discord.TextChannel, discord.Thread)):
                     slowmode_display = f"\n-# ⏱️ Slowmode actuel : **{channel.slowmode_delay}s**"
 
+                pause = "" if index < limite else "\n-# ⏸️ **En pause** : au-delà de la limite sans Gold+."
+
                 delete_btn = Button(label="Retirer", style=ButtonStyle.danger, emoji=ICON_DELETE)
                 delete_btn.callback = self._cb_delete_config(cfg_id)
                 container.add_item(Section(
-                    TextDisplay(f"**🧵 {channel_display}**{slowmode_display}"),
+                    TextDisplay(f"**🧵 {channel_display}**{slowmode_display}{pause}"),
                     accessory=delete_btn,
                 ))
                 container.add_item(Separator())

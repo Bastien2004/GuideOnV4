@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import discord
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from utils.db.models.mod_sanction import DEFAULT_SOFTBAN_PURGE_SECONDS, ModSanctionConfig, Sanction, SanctionType
 from utils.db.session import get_session
@@ -118,6 +118,15 @@ async def _persist_sanction(*, guild_id: int, user_id: int, moderator_id: int, t
             active=(type_ in (SanctionType.MUTE, SanctionType.BAN, SanctionType.TEMPBAN, SanctionType.SOFTBAN)),
             dm_sent=dm_sent,
         )
+        if type_ in (SanctionType.BAN, SanctionType.TEMPBAN, SanctionType.SOFTBAN):
+            # Un nouveau ban remplace les tempbans encore ouverts de ce membre : sinon
+            # l'échéance de l'ancien lèverait le nouveau (audit 2026-12).
+            await session.execute(
+                update(Sanction).where(
+                    Sanction.guild_id == guild_id, Sanction.user_id == user_id,
+                    Sanction.type == SanctionType.TEMPBAN, Sanction.active.is_(True),
+                ).values(active=False)
+            )
         session.add(row)
         await session.flush()
         result = row.to_dict()

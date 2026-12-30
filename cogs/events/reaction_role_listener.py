@@ -18,7 +18,7 @@ import time
 import discord
 from discord.ext import commands
 
-from utils.managers.reaction_role_manager import obtenir_role_par_message_emoji
+from utils.managers.reaction_role_manager import message_en_pause, obtenir_role_par_message_emoji
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +67,8 @@ class ReactionRoleListener(commands.Cog):
             return
         guild, member, role = resolved
         if role in member.roles:
+            return
+        if await message_en_pause(guild.id, payload.message_id):
             return
         # Garde-fou : si le rôle a reçu entre-temps des permissions sensibles
         # (modération / administration), il n'est plus distribué en libre-service.

@@ -37,7 +37,8 @@ class JoinToCreateListener(commands.Cog):
         try:
             # 🎙️ Arrivée dans UN des salons déclencheurs → création + déplacement.
             if after.channel is not None:
-                triggers = await jtc_mgr.list_triggers(guild.id)
+                # Au-delà de la limite (Gold+ terminé) : déclencheurs en pause, les plus anciens restent actifs.
+                triggers = (await jtc_mgr.list_triggers(guild.id))[:jtc_mgr.get_trigger_limit(guild.id)]
                 trigger = next(
                     (t for t in triggers if t.get("trigger_channel_id") == after.channel.id), None,
                 )

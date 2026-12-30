@@ -149,6 +149,25 @@ async def record_message(guild_id: int, user_id: int, on_date: date | None = Non
         await session.execute(stmt)
 
 
+async def record_messages(counts: dict[tuple[int, int, date], int]) -> None:
+    """Ajoute des compteurs groupés : {(serveur, membre, jour UTC): nombre}.
+
+    2026-12 (audit) : remplace un appel à record_message() par message, qui
+    ouvrait une connexion PostgreSQL à chaque message de chaque serveur.
+    """
+    rows = [
+        {"guild_id": g, "user_id": u, "stat_date": d, "message_count": n}
+        for (g, u, d), n in sorted(counts.items()) if n > 0      # triés : pas d'interblocage
+    ]
+    async with get_session() as session:
+        for i in range(0, len(rows), 1000):
+            stmt = pg_insert(GuildMessageStatDaily).values(rows[i:i + 1000])
+            await session.execute(stmt.on_conflict_do_update(
+                index_elements=["guild_id", "user_id", "stat_date"],
+                set_={"message_count": GuildMessageStatDaily.message_count + stmt.excluded.message_count},
+            ))
+
+
 # ════════════════════════════════════════════════════════════
 # 📖 Lecture
 # ════════════════════════════════════════════════════════════

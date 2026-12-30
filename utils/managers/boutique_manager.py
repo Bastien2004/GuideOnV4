@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.engine import Row
 
 from utils.db.models.boutique import ShopEntry, ShopRole
@@ -191,53 +191,28 @@ async def is_member_async(role: ShopRole, discord_id: int | str) -> bool:
 # ✍️ ÉCRITURES ASYNC — appelées par l'API ; invalident le cache ensuite
 # ══════════════════════════════════════════════════════════════════════════
 
-async def add_entry(role: ShopRole, discord_id: int | str) -> bool:
+async def add_entry(role: ShopRole, discord_id: int | str, *, actor_id: int | None = None) -> bool:
     """
-    Ajoute (role, discord_id). Idempotent : si déjà présent, ne fait rien.
-    Renvoie True si une ligne a été créée, False si elle existait déjà.
-    Rafraîchit le cache après écriture.
+    Donne un accès au nom de l'équipe (sans date de fin). Idempotent.
+    Renvoie True si l'accès vient d'être ouvert, False s'il existait déjà.
+
+    2026-12 : l'origine et l'historique sont enregistrés — voir
+    boutique_subscription_manager, à utiliser pour tout nouveau code.
     """
-    discord_id = str(discord_id)
-    created = False
-
-    async with get_session() as session:
-        exists = await session.scalar(
-            select(ShopEntry.id).where(
-                ShopEntry.role == role,
-                ShopEntry.discord_id == discord_id,
-            )
-        )
-        if exists is None:
-            session.add(ShopEntry(role=role, discord_id=discord_id))
-            created = True
-        # commit géré par get_session()
-
-    if created:
-        await refresh_cache()
-        log.info("Ajout boutique : %s -> %s", role.value, discord_id)
-    return created
+    from utils.managers import boutique_subscription_manager as subs
+    if await is_member_async(role, discord_id):
+        return False    # déjà payé ou offert : ne pas créer un second accès, sans fin
+    changes = await subs.open_subscription(role, discord_id, subs.SOURCE_MANUAL, actor_id=actor_id)
+    return any(c.gained for c in changes)
 
 
-async def remove_entry(role: ShopRole, discord_id: int | str) -> bool:
+async def remove_entry(role: ShopRole, discord_id: int | str, *, actor_id: int | None = None) -> bool:
     """
-    Retire (role, discord_id). Renvoie True si une ligne a été supprimée.
-    Rafraîchit le cache après écriture.
+    Retire un accès, quelle que soit son origine. Renvoie True s'il y en avait un.
     """
-    discord_id = str(discord_id)
-
-    async with get_session() as session:
-        result = await session.execute(
-            delete(ShopEntry).where(
-                ShopEntry.role == role,
-                ShopEntry.discord_id == discord_id,
-            )
-        )
-        deleted = result.rowcount > 0
-
-    if deleted:
-        await refresh_cache()
-        log.info("Retrait boutique : %s -> %s", role.value, discord_id)
-    return deleted
+    from utils.managers import boutique_subscription_manager as subs
+    changes = await subs.close_target(role, discord_id, "Retiré par l'équipe", actor_id=actor_id)
+    return any(c.lost for c in changes)
 
 
 def role_from_str(value: str) -> ShopRole:

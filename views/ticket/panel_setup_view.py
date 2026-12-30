@@ -687,7 +687,7 @@ async def _finalize_panel(interaction: discord.Interaction, guild: discord.Guild
         panel_id=panel_id, guild_id=guild_id,
         title=ctx["title"], message=ctx["panel_message"],
         emoji=ctx.get("panel_emoji"),
-        image_url=ctx.get("panel_image_url"),
+        image_url=ctx.get("panel_image_url") if is_gold(guild_id) else None,
     )
 
     # Poste ou édite le message public

@@ -17,6 +17,7 @@ from utils.perm_admin import is_admin
 from utils.db.models.invite import DEFAULT_ANNOUNCE_MESSAGE
 from utils.invite_render import ANNOUNCE_VARIABLES
 from utils.invite_rewards import reward_role_problem, revoke_reward_role_from_all
+from utils.role_safety import actor_role_problem
 from utils.managers.invite_manager import (
     count_ranked,
     load_invite_config,
@@ -283,7 +284,8 @@ async def _validate_role_for_invite(interaction: Interaction, role_id: int) -> O
     guild = interaction.guild
     if guild is None:
         return "Serveur introuvable."
-    return reward_role_problem(guild, guild.get_role(role_id))
+    role = guild.get_role(role_id)
+    return reward_role_problem(guild, role) or actor_role_problem(interaction.user, role)
 
 
 def _cb_pick_role(guild_id, bot, author_id):

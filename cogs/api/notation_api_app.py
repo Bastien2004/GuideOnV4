@@ -11,7 +11,7 @@ from starlette import status
 from utils.managers import ng_nota_manager as nm
 from utils.managers.ng_server_manager import get_server_by_guild
 
-from cogs.api.base import app, require_token
+from cogs.api.base import app, on_bot_loop, require_token
 
 import logging
 log = logging.getLogger(__name__)
@@ -101,6 +101,7 @@ class SetTimePayload(BaseModel):
 # ============================================================
 
 @app.get("/notations", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def get_notation_config(request: Request, guild_id: int):
     """Récupère la config notations d'un serveur donné."""
     server = _resolve_server(guild_id)
@@ -110,6 +111,7 @@ async def get_notation_config(request: Request, guild_id: int):
 
 
 @app.post("/notations/update_all", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def update_full_config(request: Request, config: NotationConfigUpdate):
     """Met à jour la config complète (tous les champs) d'un serveur."""
     server = _resolve_server(config.id_guild_notations)
@@ -144,6 +146,7 @@ async def update_full_config(request: Request, config: NotationConfigUpdate):
 
 
 @app.post("/notations/set_ids", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def set_ids(request: Request, payload: SetIdsPayload):
     """Met à jour les IDs (channels et role) d'un serveur."""
     server = _resolve_server(payload.guild_id)
@@ -172,6 +175,7 @@ async def set_ids(request: Request, payload: SetIdsPayload):
 
 
 @app.post("/notations/set_time", dependencies=[Depends(require_token)])
+@on_bot_loop
 async def set_specific_time(request: Request, payload: SetTimePayload):
     """Met à jour un timing spécifique pour un serveur."""
     server = _resolve_server(payload.guild_id)

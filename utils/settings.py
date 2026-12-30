@@ -51,8 +51,19 @@ class Settings(BaseSettings):
 
     # URLs externes
     website_url: str = "https://guideonbot.guideon.dev/"
-    shop_url: str = "https://guideonbot.guideon.dev/"
+    # Pages du site : les offres (publique) et l'espace client (connexion requise).
+    shop_url: str = "https://guideonbot.guideon.dev/offres"
+    account_url: str = "https://guideonbot.guideon.dev/boutique"
     doc_url: str = "https://guideonbot.guideon.dev/aide"
+
+    # Boutique GuideOn
+    # Gold+ inclus dans un VIP. Le membre les attribue sur le site ; vip_slots_in_bot
+    # ajoute les boutons dans /boutique (seulement si le site ne le fait plus, sinon
+    # un VIP pourrait en attribuer des deux côtés).
+    vip_gold_slots: int = 3
+    vip_slots_in_bot: bool = False
+    # Salon de l'équipe qui reçoit les ventes, résiliations et fins (0 = désactivé).
+    shop_log_channel_id: int = 0
 
     # Logging
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

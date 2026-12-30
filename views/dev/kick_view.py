@@ -47,8 +47,8 @@ class ConfirmKickView(BaseLayoutView):
         ))
         c.add_item(Separator())
 
-        btn_confirm = Button(label="<:valider:1495444292867723284> Confirmer", style=ButtonStyle.danger, custom_id="kick_confirm")
-        btn_cancel = Button(label="<:annuler:1495444256754761979> Annuler", style=ButtonStyle.secondary, custom_id="kick_cancel")
+        btn_confirm = Button(label="Confirmer", emoji="<:valider:1495444292867723284>", style=ButtonStyle.danger, custom_id="kick_confirm")
+        btn_cancel = Button(label="Annuler", emoji="<:annuler:1495444256754761979>", style=ButtonStyle.secondary, custom_id="kick_cancel")
         btn_confirm.callback = self._on_confirm
         btn_cancel.callback = self._on_cancel
         c.add_item(ActionRow(btn_confirm, btn_cancel))

@@ -32,6 +32,7 @@ import cogs.api.stats_bot_api
 import cogs.api.api_servers
 import cogs.api.guideonAi_api
 import cogs.api.api_dashboard
+import cogs.api.api_boutique
 
 
 # ============================================================
@@ -100,7 +101,8 @@ class GuideONBot(commands.Bot):
 
         # ── Boutique ──
         await refresh_cache()
-        asyncio.create_task(cache_refresher_loop())
+        # Référence gardée : asyncio peut sinon détruire une tâche de fond en cours de route.
+        self._shop_cache_task = asyncio.create_task(cache_refresher_loop())
 
         # ── Permissions internes ──
         await reload_ng_servers()
@@ -178,6 +180,7 @@ class GuideONBot(commands.Bot):
         from cogs.dev.dev_command_visibility import command_visibility
         from cogs.dev.dev_avatar_bot import avatar_bot
         from cogs.dev.dev_see_ban import see_ban
+        from cogs.dev.dev_boutique import boutique
 
         # ── IMPORT NG ──
         from cogs.ng.autel import autel
@@ -313,7 +316,7 @@ class GuideONBot(commands.Bot):
         self._groupDEV = groupeDEV()
         for cmd in [maintenance, permissions, delete_message, kick, stat_server, stat_cmd,
                     join_serv, health, guild_info, debug_cmd, botban, gold, vip, setngversion,
-                    database, command_visibility, avatar_bot, see_ban]:
+                    database, command_visibility, avatar_bot, see_ban, boutique]:
             self._groupDEV.add_command(cmd)
 
         

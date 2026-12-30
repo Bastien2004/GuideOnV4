@@ -89,7 +89,8 @@ class PanelPublicView(LayoutView):
             title=panel.get("title", "Support"),
             message=panel.get("panel_message", "Cliquez ci-dessous pour ouvrir un ticket."),
             emoji=panel.get("panel_emoji"),
-            image_url=panel.get("panel_image_url"),
+            # Image Gold+ : gardée en base, affichée seulement si le serveur est toujours Gold+.
+            image_url=panel.get("panel_image_url") if is_gold(panel["guild_id"]) else None,
         )
 
 
